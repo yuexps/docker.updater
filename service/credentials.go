@@ -38,4 +38,8 @@ func normalizeRegistry(reg string) string {
 
 func init() {
 	dockerclient.GlobalCredentialsProvider = DBCredentialsProvider{}
+	// 版本反查开关：读设置项，默认开
+	dockerclient.OnTagLookupToggle = func() bool {
+		return db.GetSetting("tag_lookup_enabled", "true") == "true"
+	}
 }

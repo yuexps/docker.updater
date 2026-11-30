@@ -46,6 +46,17 @@ type GlobalSettings struct {
 	WebhookTemplateCheckWechat   string   `json:"webhook_template_check_wechat"`
 	WebhookTemplateCheckDingtalk string   `json:"webhook_template_check_dingtalk"`
 	WebhookTemplateCheckFeishu   string   `json:"webhook_template_check_feishu"`
+
+	// 多渠道推送（JSON 数组）；为空且从未配置过时由 LoadNotifyTargets 折算旧配置
+	NotifyTargets *[]NotifyTarget `json:"notify_targets"`
+	// 企业微信「自建应用」三件套
+	WecomCorpID     string `json:"wecom_corpid"`
+	WecomCorpSecret string `json:"wecom_corpsecret"`
+	WecomAgentID    string `json:"wecom_agentid"`
+	// 镜像发布页链接模式（release / tags）
+	SourceLinkMode string `json:"source_link_mode"`
+	// 按 digest 反查版本号
+	TagLookupEnabled bool `json:"tag_lookup_enabled"`
 }
 
 // TestNotificationSettings 通知配置测试结构体
@@ -66,6 +77,9 @@ type TestNotificationSettings struct {
 	WebhookTemplateWechat    string `json:"webhook_template_wechat"`
 	WebhookTemplateDingtalk  string `json:"webhook_template_dingtalk"`
 	WebhookTemplateFeishu    string `json:"webhook_template_feishu"`
+	WecomCorpID              string `json:"wecom_corpid"`
+	WecomCorpSecret          string `json:"wecom_corpsecret"`
+	WecomAgentID             string `json:"wecom_agentid"`
 }
 
 // SaveGlobalSettings 保存全局配置
@@ -132,6 +146,27 @@ func SaveGlobalSettings(body GlobalSettings) error {
 	_ = db.SetSetting("webhook_template_check_wechat", body.WebhookTemplateCheckWechat)
 	_ = db.SetSetting("webhook_template_check_dingtalk", body.WebhookTemplateCheckDingtalk)
 	_ = db.SetSetting("webhook_template_check_feishu", body.WebhookTemplateCheckFeishu)
+
+	// 多渠道推送列表：只有前端真传了才落库（含空数组），否则保留原值
+	if body.NotifyTargets != nil {
+		if b, err := json.Marshal(*body.NotifyTargets); err == nil {
+			_ = db.SetSetting("notify_targets", string(b))
+		}
+	}
+	// 企业微信应用凭证：留空说明用户没改，不覆盖已存值
+	if body.WecomCorpID != "" {
+		_ = db.SetSetting("wecom_corpid", body.WecomCorpID)
+	}
+	if body.WecomCorpSecret != "" && body.WecomCorpSecret != "******" {
+		_ = db.SetSetting("wecom_corpsecret", body.WecomCorpSecret)
+	}
+	if body.WecomAgentID != "" {
+		_ = db.SetSetting("wecom_agentid", body.WecomAgentID)
+	}
+	if body.SourceLinkMode != "" {
+		_ = db.SetSetting("source_link_mode", body.SourceLinkMode)
+	}
+	_ = db.SetSetting("tag_lookup_enabled", strconv.FormatBool(body.TagLookupEnabled))
 
 	if body.CheckType != "" {
 		_ = db.SetSetting("check_type", body.CheckType)
@@ -252,6 +287,15 @@ func SendTestNotification(body TestNotificationSettings) (string, error) {
 		}
 		if template == "" {
 			template = utils.GetDefaultWebhookTemplate(wType, false)
+		}
+
+		// 企业微信「自建应用」没有 Webhook URL，走 corpid/secret/agentid 三步
+		if wType == "wecomapp" {
+			content := renderTemplate(template, "docker-updater", "测试通知", "测试成功", rawLogs, false)
+			if _, err := utils.SendWecomApp(body.WecomCorpID, body.WecomCorpSecret, body.WecomAgentID, content); err != nil {
+				return "", err
+			}
+			return "企业微信应用推送成功", nil
 		}
 
 		payload := renderTemplate(template, "docker-updater", "测试通知", "测试成功", rawLogs, true)

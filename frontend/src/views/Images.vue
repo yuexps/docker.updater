@@ -3,10 +3,35 @@
     <!-- Page Header -->
     <div class="shrink-0 px-3 md:px-5 lg:px-6 pt-3 md:pt-4 lg:pt-5 pb-3 md:pb-4 select-none bg-canvas-parchment">
       <div class="flex items-center justify-between">
-        <div>
+        <div class="flex items-baseline gap-3 shrink-0">
           <h1 class="text-[28px] font-semibold tracking-tight text-slate-800 apple-headline">镜像列表</h1>
+          <span v-if="keyword.trim()" class="text-[12px] text-body-muted font-normal select-none">
+            {{ filteredImages.length }} / {{ images.length }}
+          </span>
         </div>
-        <div class="flex items-center shrink-0">
+        <div class="flex items-center gap-2.5 md:gap-3 shrink-0">
+          <!-- 搜索框 -->
+          <div class="relative min-w-0 w-40 sm:w-52 md:w-60">
+            <input v-model="keyword" type="text" placeholder="搜索镜像标签 / ID..."
+              class="w-full pl-9 pr-8 py-1 md:py-1.5 bg-white sm:bg-slate-50 border border-hairline rounded-full text-[13px] text-slate-700 placeholder-slate-400 focus:outline-none focus:border-primary focus:bg-white transition-all font-sans shadow-2xs sm:shadow-none" />
+            <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 select-none pointer-events-none">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+                stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+            </span>
+            <button v-if="keyword" @click="keyword = ''"
+              class="absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 flex items-center justify-center rounded-full bg-slate-200/80 hover:bg-slate-300 text-slate-500 transition-colors cursor-pointer"
+              title="清空搜索">
+              <svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"
+                stroke-linecap="round" stroke-linejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+
           <n-button type="primary" round size="small" class="active-scale font-semibold" :loading="pruning"
             @click="pruneImages">
             清理残留镜像
@@ -83,6 +108,7 @@ const dialog = useDialog()
 
 const images = ref<ImageItem[]>([])
 const currentFilter = ref<'all' | 'dangling'>('all')
+const keyword = ref<string>('')
 const loading = ref<boolean>(false)
 const pruning = ref<boolean>(false)
 
@@ -95,11 +121,14 @@ const isDangling = (img: ImageItem): boolean => {
 }
 
 const filteredImages = computed(() => {
+  const q = keyword.value.trim().toLowerCase()
   return images.value.filter(img => {
-    if (currentFilter.value === 'dangling') {
-      return isDangling(img)
+    if (currentFilter.value === 'dangling' && !isDangling(img)) {
+      return false
     }
-    return true
+    if (!q) return true
+    const hay = [img.id, ...(img.tags || [])].join(' ').toLowerCase()
+    return hay.includes(q)
   })
 })
 

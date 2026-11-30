@@ -104,16 +104,22 @@
             </div>
           </div>
 
-          <!-- 快捷置底按钮 -->
+          <!-- 暂停跟随提示 + 快捷置底按钮 -->
           <transition name="fade">
-            <button v-show="showScrollBtn" @click="scrollToBottom"
-              class="absolute right-4 bottom-4 sm:right-6 sm:bottom-6 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-primary text-white flex items-center justify-center shadow-lg hover:bg-primary-focus active-scale transition-all duration-200 cursor-pointer select-none border border-primary/10 z-10"
-              title="回到底部">
-              <svg class="w-4.5 h-4.5 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="6 9 12 15 18 9" />
-              </svg>
-            </button>
+            <div v-show="!followTail" class="absolute right-4 bottom-4 sm:right-6 sm:bottom-6 flex items-center gap-2 z-10">
+              <span
+                class="px-2.5 py-1 rounded-full bg-slate-900/80 text-white text-[11px] font-medium select-none shadow-sm">
+                已暂停跟随 · 上滚不会被打断
+              </span>
+              <button @click="scrollToBottom"
+                class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-primary text-white flex items-center justify-center shadow-lg hover:bg-primary-focus active-scale transition-all duration-200 cursor-pointer select-none border border-primary/10"
+                title="回到底部并恢复自动跟随">
+                <svg class="w-4.5 h-4.5 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                  stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+            </div>
           </transition>
         </div>
       </div>
@@ -142,7 +148,8 @@ let unsubscribeSysLog: (() => void) | null = null
 
 const selectedLevel = ref('ALL')
 const searchQuery = ref('')
-const showScrollBtn = ref(false)
+// 自动跟随最新日志：默认开启，用户上滚自动暂停，回到底部恢复
+const followTail = ref(true)
 
 const levels = [
   { label: 'ALL', value: 'ALL' },
@@ -209,16 +216,22 @@ const parseLine = (line: string): ParsedLine | null => {
 const handleScroll = (e: Event) => {
   const el = e.target as HTMLDivElement
   if (!el) return
-  const threshold = 100
-  showScrollBtn.value = el.scrollHeight - el.scrollTop - el.clientHeight > threshold
+  const distance = el.scrollHeight - el.scrollTop - el.clientHeight
+  // 自动跟随默认开启；用户手动上滚即暂停，回到底部自动恢复
+  followTail.value = distance <= 40
+}
+
+const stickToBottom = () => {
+  const el = logContainer.value
+  if (el) {
+    el.scrollTop = el.scrollHeight
+  }
 }
 
 const scrollToBottom = () => {
+  followTail.value = true
   nextTick(() => {
-    if (logContainer.value) {
-      logContainer.value.scrollTop = logContainer.value.scrollHeight
-      showScrollBtn.value = false
-    }
+    stickToBottom()
   })
 }
 
@@ -256,7 +269,7 @@ const executeClearSystemLogs = async () => {
     if (res.ok) {
       message.success('已成功清空系统运行日志 [info.log]')
       logLines.value = []
-      showScrollBtn.value = false
+      followTail.value = true
     }
   } catch {
     message.error('清空系统运行日志 [info.log] 失败')
@@ -273,7 +286,12 @@ onMounted(async () => {
       if (logLines.value.length > 1000) {
         logLines.value.shift()
       }
-      scrollToBottom()
+      // 跟随开启时才贴底；用户正上滚阅读时不打扰
+      if (followTail.value) {
+        nextTick(() => {
+          stickToBottom()
+        })
+      }
     }
   })
 })
