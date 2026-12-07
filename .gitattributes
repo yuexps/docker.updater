@@ -8,7 +8,6 @@ build.cmd text eol=crlf
 fnpack/** text eol=lf
 
 # Treat binaries and images as binary files
-fnpack/fnpack-1.2.3-linux-amd64 binary
-fnpack/fnpack-1.2.3-windows-amd64 binary
+fnpack/fnpack-* binary
 *.PNG binary
 *.png binary
