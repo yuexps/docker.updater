@@ -22,8 +22,8 @@ go build -trimpath -ldflags="-s -w" -o fnpack/app/bin/docker-updater
 # 3. 调用 fnpack 构建 fpk 安装包
 echo "[INFO] 正在调用 fnpack 构建 fpk 安装包..."
 cd fnpack
-chmod +x fnpack-1.2.3-linux-amd64
-./fnpack-1.2.3-linux-amd64 build
+chmod +x fnpack-1.3.4-linux-amd64
+./fnpack-1.3.4-linux-amd64 build
 cd ..
 
 echo "=================================================="
