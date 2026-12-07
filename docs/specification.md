@@ -75,7 +75,7 @@ type UpdateHistory struct {
     ContainerName string
     Image         string
     UpdatedAt     string
-    Status        string // "success" 或 "error: [错误信息]"
+    Status        string // "success"、"failed" 或 "rollback"
 }
 ```
 
@@ -160,27 +160,28 @@ type RegistryCredential struct {
 
 ## 6. 更新与自动回滚生命周期
 
+* **镜像引用校验与自愈**: 更新与检测入口校验容器 `Config.Image` 合法性，拒绝空值或裸摘要 ID（如 `sha256:...`）直接参与临时打标与远端拉取；若本地旧镜像存在有效 `RepoTags`，优先自动反推恢复，否则明确报错提示重建容器。
 * **纯 SDK 克隆重建**: 基于旧容器 `inspect` 捕获完整 Config、HostConfig 及 NetworkingConfig。停止并移除旧容器以自动释放名称、端口与网络资源。
 * **旧镜像 Tag 保护**: 在 `ImagePull` 之前给旧 `Image ID` 绑定临时 Tag（`image_name:du_bak_<container>`），避免旧镜像沦为 `<none>` 悬空镜像。
-* **6 秒健康探活与自愈回滚**: 新容器启动后轮询 6 秒探活；若异常，自动清除故障新容器、退标故障镜像，将原始 Tag 指回旧 `Image ID` 并基于内存 Spec 重建还原原服务。
+* **6 秒健康探活与自愈回滚**: 新容器启动后轮询 6 秒探活；若异常，自动清除故障新容器、退标故障镜像，将原始镜像 Tag 指回旧 `Image ID`，并将 `Config.Image` 恢复为原始镜像引用（而非裸 `Image ID`）基于内存 Spec 重建还原原服务；所有更新终态（成功/失败/自动回滚）均写入 `UpdateHistory`。
 
 ```mermaid
 graph TD
-    A[启动升级任务] --> B[捕获旧容器 Spec 快照与 Image ID]
-    B --> C[旧镜像绑定临时保护 Tag]
+    A[启动升级任务] --> B[捕获旧容器 Spec 快照与原始镜像引用]
+    B --> C[校验镜像引用并为旧镜像绑定临时保护 Tag]
     C --> D[拉取目标新镜像]
     D --> E[停止并物理移除旧容器 - 释放名称/IP/端口]
     E --> F[基于新镜像和旧 Spec 创建并启动新容器]
     F -->|启动成功| G[观察 6 秒健康探活]
     F -->|启动失败| R[自动回滚分支]
-    G -->|探活通过| H[升级成功, 清理临时 Tag]
+    G -->|探活通过| H[升级成功, 清理临时 Tag 并记录历史]
     G -->|探活失败| R
     
     R[自动回滚分支] --> S[移除损坏新容器]
     S --> T[将原始 Tag 重新绑定回旧 Image ID]
     T --> U[物理卸载故障新镜像]
-    U --> V[使用旧 Spec 与旧 Image ID 重建并启动原容器]
-    V --> W[清理临时 Tag 并结束任务]
+    U --> V[使用旧 Spec 与原始镜像引用重建并启动原容器]
+    V --> W[清理临时 Tag 并写入回滚历史]
 ```
 
 ## 7. 定时任务热重载工作流

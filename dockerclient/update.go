@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -15,6 +16,9 @@ import (
 	"github.com/docker/docker/client"
 	specs "github.com/opencontainers/image-spec/specs-go/v1"
 )
+
+// ErrUpdateRolledBack 标识升级失败且已触发自动回滚
+var ErrUpdateRolledBack = errors.New("update rolled back")
 
 // UpdateOptions 容器更新参数选项
 type UpdateOptions struct {
@@ -134,15 +138,148 @@ func consumePullProgress(reader io.Reader, logChan chan<- string) {
 	}
 }
 
-// getTempProtectTag 生成旧镜像临时保护 Tag 名称
+// isDigestOnlyImageRef 判断镜像引用是否为空或裸摘要 ID（如 sha256:...）
+func isDigestOnlyImageRef(imageName string) bool {
+	trimmed := strings.TrimSpace(imageName)
+	if trimmed == "" {
+		return true
+	}
+	if strings.Contains(trimmed, "/") || strings.Contains(trimmed, "@") {
+		return false
+	}
+	lower := strings.ToLower(trimmed)
+	return lower == "sha256" || lower == "sha512" ||
+		strings.HasPrefix(lower, "sha256:") || strings.HasPrefix(lower, "sha512:")
+}
+
+// extractRepoBase 提取镜像引用的仓库路径部分（兼容带端口私有仓与 @digest）
+func extractRepoBase(imageName string) string {
+	trimmed := strings.TrimSpace(imageName)
+	if isDigestOnlyImageRef(trimmed) {
+		return ""
+	}
+	if idx := strings.Index(trimmed, "@"); idx != -1 {
+		trimmed = trimmed[:idx]
+	}
+	lastSlash := strings.LastIndex(trimmed, "/")
+	lastColon := strings.LastIndex(trimmed, ":")
+	if lastColon > lastSlash {
+		trimmed = trimmed[:lastColon]
+	}
+	if isDigestOnlyImageRef(trimmed) {
+		return ""
+	}
+	return trimmed
+}
+
+// findUsableRepoTag 从本地镜像元数据提取首个可用的非临时 RepoTag
+func findUsableRepoTag(imgInspect types.ImageInspect) string {
+	for _, tag := range imgInspect.RepoTags {
+		t := strings.TrimSpace(tag)
+		if t == "" || t == "<none>:<none>" || strings.Contains(t, ":du_bak_") || isDigestOnlyImageRef(t) {
+			continue
+		}
+		return t
+	}
+	return ""
+}
+
+// findUsableRepoDigest 从本地镜像元数据提取首个可用的 repo@digest 引用
+func findUsableRepoDigest(imgInspect types.ImageInspect) string {
+	for _, rd := range imgInspect.RepoDigests {
+		d := strings.TrimSpace(rd)
+		idx := strings.Index(d, "@")
+		if idx <= 0 {
+			continue
+		}
+		repo := d[:idx]
+		if repo == "<none>" || isDigestOnlyImageRef(repo) {
+			continue
+		}
+		return d
+	}
+	return ""
+}
+
+// resolveUpdateImages 校验并解析容器原镜像名与目标拉取镜像名
+func resolveUpdateImages(configImage, targetImage string, oldImgInspect *types.ImageInspect) (originalImage, pullImage string, repairedFromTag bool, err error) {
+	rawConfig := strings.TrimSpace(configImage)
+	configBroken := isDigestOnlyImageRef(rawConfig)
+
+	if !configBroken {
+		originalImage = rawConfig
+	} else if oldImgInspect != nil {
+		if tag := findUsableRepoTag(*oldImgInspect); tag != "" {
+			originalImage = tag
+			repairedFromTag = true
+		} else if digestRef := findUsableRepoDigest(*oldImgInspect); digestRef != "" {
+			originalImage = digestRef
+		}
+	}
+
+	target := strings.TrimSpace(targetImage)
+	if target != "" {
+		if isDigestOnlyImageRef(target) {
+			return "", "", false, fmt.Errorf("目标镜像引用非法: %s", target)
+		}
+		if strings.Contains(target, ":") {
+			return originalImage, target, repairedFromTag, nil
+		}
+		baseImage := extractRepoBase(originalImage)
+		if baseImage == "" {
+			return "", "", false, fmt.Errorf("容器镜像引用已损坏 (%s)，请指定完整镜像名或通过 Compose 重建容器", rawConfig)
+		}
+		return originalImage, baseImage + ":" + target, repairedFromTag, nil
+	}
+
+	if originalImage == "" || isDigestOnlyImageRef(originalImage) {
+		return "", "", false, fmt.Errorf("容器镜像引用已损坏 (%s)，无法识别仓库与标签，请通过 Compose 或手动重建容器恢复", rawConfig)
+	}
+	if configBroken && !repairedFromTag {
+		return "", "", false, fmt.Errorf("容器镜像引用已损坏 (%s)，仅检测到摘要引用 (%s) 且缺少标签，请通过 Compose 或手动重建容器恢复", rawConfig, originalImage)
+	}
+
+	return originalImage, originalImage, repairedFromTag, nil
+}
+
+// resolveRollbackImage 确定回滚重建时容器应使用的合法镜像引用
+func resolveRollbackImage(originalImage, oldImageID string, oldImgInspect *types.ImageInspect) (rollbackImage string, canRetag bool) {
+	orig := strings.TrimSpace(originalImage)
+	if !isDigestOnlyImageRef(orig) {
+		return orig, !strings.Contains(orig, "@")
+	}
+	if oldImgInspect != nil {
+		if tag := findUsableRepoTag(*oldImgInspect); tag != "" {
+			return tag, true
+		}
+		if digestRef := findUsableRepoDigest(*oldImgInspect); digestRef != "" {
+			return digestRef, false
+		}
+	}
+	return oldImageID, false
+}
+
+// getTempProtectTag 生成旧镜像临时保护 Tag 名称，镜像引用非法时返回空字符串
 func getTempProtectTag(imageName, containerName string) string {
-	parts := strings.Split(imageName, ":")
-	baseImage := parts[0]
-	if strings.Contains(baseImage, "@") {
-		baseImage = strings.Split(baseImage, "@")[0]
+	baseImage := extractRepoBase(imageName)
+	if baseImage == "" {
+		return ""
 	}
 	cleanName := strings.ReplaceAll(containerName, "/", "_")
 	return fmt.Sprintf("%s:du_bak_%s", baseImage, cleanName)
+}
+
+// rollbackSpec 封装自动回滚所需的容器与镜像上下文
+type rollbackSpec struct {
+	oldImageID       string
+	newImageID       string
+	originalImage    string
+	targetImage      string
+	tempBakTag       string
+	containerName    string
+	inspect          types.ContainerJSON
+	oldImgInspect    *types.ImageInspect
+	networkingConfig *network.NetworkingConfig
 }
 
 // ApplyUpdate 拉取镜像并重建容器 (Watchtower/Portainer 纯 Spec 克隆极速重建模式)
@@ -164,19 +301,22 @@ func ApplyUpdate(ctx context.Context, name string, targetImage string, opts Upda
 
 	oldID := inspect.ID
 	oldImageID := inspect.Image
-	imageName := inspect.Config.Image
-
-	if targetImage != "" {
-		if strings.Contains(targetImage, ":") {
-			imageName = targetImage
-		} else {
-			parts := strings.Split(inspect.Config.Image, ":")
-			baseImage := parts[0]
-			if strings.Contains(baseImage, "@") {
-				baseImage = strings.Split(baseImage, "@")[0]
-			}
-			imageName = baseImage + ":" + targetImage
+	var oldImgInspect *types.ImageInspect
+	if oldImageID != "" {
+		if imgInfo, _, imgErr := cli.ImageInspectWithRaw(ctx, oldImageID); imgErr == nil {
+			oldImgInspect = &imgInfo
 		}
+	}
+
+	originalImage, imageName, repairedFromTag, resolveErr := resolveUpdateImages(inspect.Config.Image, targetImage, oldImgInspect)
+	if resolveErr != nil {
+		logChan <- fmt.Sprintf("[ERROR] %s", resolveErr.Error())
+		return resolveErr
+	}
+	if repairedFromTag {
+		logChan <- fmt.Sprintf("[WARN] 检测到容器镜像引用为镜像 ID (%s)，已从本地镜像标签自动恢复为: %s", inspect.Config.Image, originalImage)
+	}
+	if targetImage != "" {
 		logChan <- fmt.Sprintf("[INFO] 指定目标修改版本/镜像: %s", imageName)
 	}
 
@@ -184,15 +324,22 @@ func ApplyUpdate(ctx context.Context, name string, targetImage string, opts Upda
 	logChan <- fmt.Sprintf("[INFO] 镜像源: %s", imageName)
 
 	// 为旧镜像绑定临时保护标签，防止新镜像 Pull 后旧镜像脱标沦为 <none>
-	tempBakTag := getTempProtectTag(imageName, name)
-	if err := cli.ImageTag(ctx, oldImageID, tempBakTag); err != nil {
-		logChan <- fmt.Sprintf("[WARN] 为旧镜像绑定临时保护标签失败: %s", err.Error())
-	} else {
-		logChan <- fmt.Sprintf("[INFO] 已成功为旧镜像绑定临时保护标签: %s", tempBakTag)
+	tempBakTag := getTempProtectTag(originalImage, name)
+	if tempBakTag == "" {
+		tempBakTag = getTempProtectTag(imageName, name)
 	}
-	defer func() {
-		_, _ = cli.ImageRemove(ctx, tempBakTag, types.ImageRemoveOptions{PruneChildren: false})
-	}()
+	if tempBakTag != "" {
+		if err := cli.ImageTag(ctx, oldImageID, tempBakTag); err != nil {
+			logChan <- fmt.Sprintf("[WARN] 为旧镜像绑定临时保护标签失败: %s", err.Error())
+		} else {
+			logChan <- fmt.Sprintf("[INFO] 已成功为旧镜像绑定临时保护标签: %s", tempBakTag)
+		}
+		defer func() {
+			_, _ = cli.ImageRemove(ctx, tempBakTag, types.ImageRemoveOptions{PruneChildren: false})
+		}()
+	} else {
+		logChan <- "[WARN] 跳过绑定旧镜像临时保护标签: 当前镜像引用缺少有效仓库名"
+	}
 
 	// 解析保存原始容器的全量网络 EndpointSettings
 	networkingConfig := &network.NetworkingConfig{
@@ -251,6 +398,18 @@ func ApplyUpdate(ctx context.Context, name string, targetImage string, opts Upda
 		inspect.Config.Hostname = ""
 	}
 
+	rbSpec := rollbackSpec{
+		oldImageID:       oldImageID,
+		newImageID:       newImageID,
+		originalImage:    originalImage,
+		targetImage:      imageName,
+		tempBakTag:       tempBakTag,
+		containerName:    name,
+		inspect:          inspect,
+		oldImgInspect:    oldImgInspect,
+		networkingConfig: networkingConfig,
+	}
+
 	logChan <- "[INFO] 正在使用新镜像重建容器..."
 	inspect.Config.Image = imageName
 	newContainer, err := cli.ContainerCreate(
@@ -263,8 +422,8 @@ func ApplyUpdate(ctx context.Context, name string, targetImage string, opts Upda
 	)
 	if err != nil {
 		logChan <- fmt.Sprintf("[ERROR] 创建新容器失败: %s, 正在触发回滚...", err.Error())
-		_rollback(ctx, cli, oldImageID, newImageID, imageName, tempBakTag, name, inspect, networkingConfig, logChan)
-		return err
+		_rollback(ctx, cli, rbSpec, logChan)
+		return fmt.Errorf("%w: %v", ErrUpdateRolledBack, err)
 	}
 
 	logChan <- "[INFO] 启动新容器..."
@@ -272,8 +431,8 @@ func ApplyUpdate(ctx context.Context, name string, targetImage string, opts Upda
 	if err != nil {
 		logChan <- fmt.Sprintf("[ERROR] 启动新容器失败: %s, 正在触发回滚...", err.Error())
 		_ = cli.ContainerRemove(ctx, newContainer.ID, types.ContainerRemoveOptions{Force: true})
-		_rollback(ctx, cli, oldImageID, newImageID, imageName, tempBakTag, name, inspect, networkingConfig, logChan)
-		return err
+		_rollback(ctx, cli, rbSpec, logChan)
+		return fmt.Errorf("%w: %v", ErrUpdateRolledBack, err)
 	}
 
 	logChan <- "[INFO] 正在观察新容器运行稳定性 (6s)..."
@@ -309,8 +468,8 @@ func ApplyUpdate(ctx context.Context, name string, targetImage string, opts Upda
 		}
 		logChan <- fmt.Sprintf("[ERROR] 新容器健康检查失败: %s, 正在自动回滚...", reason)
 		_ = cli.ContainerRemove(ctx, newContainer.ID, types.ContainerRemoveOptions{Force: true})
-		_rollback(ctx, cli, oldImageID, newImageID, imageName, tempBakTag, name, inspect, networkingConfig, logChan)
-		return fmt.Errorf("container failed to stay up: %s", reason)
+		_rollback(ctx, cli, rbSpec, logChan)
+		return fmt.Errorf("%w: container failed to stay up: %s", ErrUpdateRolledBack, reason)
 	}
 
 	logChan <- "[INFO] 容器版本修改成功并运行中"
@@ -318,36 +477,51 @@ func ApplyUpdate(ctx context.Context, name string, targetImage string, opts Upda
 	return nil
 }
 
-// _rollback 使用旧镜像 Spec 重建并还原旧容器
-func _rollback(ctx context.Context, cli *client.Client, oldImageID, newImageID, imageName, tempBakTag, name string, inspect types.ContainerJSON, networkingConfig *network.NetworkingConfig, logChan chan<- string) {
+// _rollback 使用旧镜像 Spec 与原始镜像引用重建并还原旧容器
+func _rollback(ctx context.Context, cli *client.Client, spec rollbackSpec, logChan chan<- string) {
 	logChan <- "[INFO] 正在执行回滚，重建恢复原服务..."
 
+	rollbackImage, canRetag := resolveRollbackImage(spec.originalImage, spec.oldImageID, spec.oldImgInspect)
+	containerImage := rollbackImage
+
 	// 1. 将原始 Tag 重新绑定给旧 Image ID
-	if oldImageID != "" && imageName != "" {
-		if tagErr := cli.ImageTag(ctx, oldImageID, imageName); tagErr != nil {
-			logChan <- fmt.Sprintf("[WARN] 恢复旧镜像标签 %s 失败: %s", imageName, tagErr.Error())
+	if spec.oldImageID != "" && canRetag {
+		if tagErr := cli.ImageTag(ctx, spec.oldImageID, rollbackImage); tagErr != nil {
+			logChan <- fmt.Sprintf("[WARN] 恢复旧镜像标签 %s 失败: %s", rollbackImage, tagErr.Error())
+			if spec.oldImgInspect != nil {
+				if digestRef := findUsableRepoDigest(*spec.oldImgInspect); digestRef != "" {
+					containerImage = digestRef
+				} else {
+					containerImage = spec.oldImageID
+				}
+			} else {
+				containerImage = spec.oldImageID
+			}
 		} else {
-			logChan <- fmt.Sprintf("[INFO] 已成功将镜像标签 %s 重新绑定回原旧镜像", imageName)
+			logChan <- fmt.Sprintf("[INFO] 已成功将镜像标签 %s 重新绑定回原旧镜像", rollbackImage)
 		}
 	}
 
 	// 2. 清理故障新镜像
-	if newImageID != "" && newImageID != oldImageID {
+	if spec.newImageID != "" && spec.newImageID != spec.oldImageID {
 		logChan <- "[INFO] 正在清理拉取到的故障新镜像..."
-		_, _ = cli.ImageRemove(ctx, newImageID, types.ImageRemoveOptions{Force: false, PruneChildren: true})
+		if spec.targetImage != "" && spec.targetImage != rollbackImage {
+			_, _ = cli.ImageRemove(ctx, spec.targetImage, types.ImageRemoveOptions{Force: false, PruneChildren: false})
+		}
+		_, _ = cli.ImageRemove(ctx, spec.newImageID, types.ImageRemoveOptions{Force: false, PruneChildren: true})
 	}
 
-	// 3. 将 inspect.Config.Image 恢复为旧镜像 ID
-	inspect.Config.Image = oldImageID
+	// 3. 将 inspect.Config.Image 恢复为合法原始镜像引用（避免写入裸 sha256 ID）
+	spec.inspect.Config.Image = containerImage
 
 	// 4. 重新创建旧容器
 	recoveredContainer, err := cli.ContainerCreate(
 		ctx,
-		inspect.Config,
-		inspect.HostConfig,
-		networkingConfig,
+		spec.inspect.Config,
+		spec.inspect.HostConfig,
+		spec.networkingConfig,
 		nil,
-		name,
+		spec.containerName,
 	)
 	if err != nil {
 		logChan <- fmt.Sprintf("[ERROR] 回滚创建旧容器失败: %s, 需人工介入确认!", err.Error())
@@ -363,22 +537,9 @@ func _rollback(ctx context.Context, cli *client.Client, oldImageID, newImageID, 
 	}
 
 	// 6. 清理临时保护 Tag
-	if tempBakTag != "" {
-		_, _ = cli.ImageRemove(ctx, tempBakTag, types.ImageRemoveOptions{PruneChildren: false})
+	if spec.tempBakTag != "" {
+		_, _ = cli.ImageRemove(ctx, spec.tempBakTag, types.ImageRemoveOptions{PruneChildren: false})
 	}
-}
-
-// parseDockerHubImage 解析 Docker Hub 镜像
-func parseDockerHubImage(image string) (bool, string) {
-	registry, repo, tag := parseImage(image)
-	if registry == "registry-1.docker.io" {
-		fullName := repo
-		if tag != "" && tag != "latest" {
-			fullName = repo + ":" + tag
-		}
-		return true, fullName
-	}
-	return false, ""
 }
 
 

@@ -491,8 +491,25 @@ func guardRemoteVersion(remoteVersion string, imageInspect types.ImageInspect, i
 	return remoteVersion
 }
 
+// resolveCheckImageName 解析用于远端检测的合法镜像引用，拦截裸摘要 ID
+func resolveCheckImageName(configImage string, imageInspect types.ImageInspect) (string, error) {
+	if !isDigestOnlyImageRef(configImage) {
+		return strings.TrimSpace(configImage), nil
+	}
+	if tag := findUsableRepoTag(imageInspect); tag != "" {
+		return tag, nil
+	}
+	return "", fmt.Errorf("容器镜像引用已损坏 (%s)，缺少有效仓库与标签，请通过 Compose 或手动重建容器恢复", configImage)
+}
+
 // checkImageUpdate 执行镜像更新比对
 func checkImageUpdate(ctx context.Context, cli *client.Client, imageName string, imageInspect types.ImageInspect) (localDigest string, remoteDigest string, remoteVersion string, hasUpdate bool, checkMethod string, err error) {
+	resolvedImage, resolveErr := resolveCheckImageName(imageName, imageInspect)
+	if resolveErr != nil {
+		return "", "", "", false, "RepoDigest", resolveErr
+	}
+	imageName = resolvedImage
+
 	transport := getStandardTransport()
 	candidateRefs := getCandidateReferences(imageName, getDaemonRegistryMirrors(ctx, cli))
 
@@ -682,9 +699,14 @@ func ScanLocalHostForUpdates(ctx context.Context, onResult func(UpdateCheckResul
 			continue
 		}
 
-		localVersion := ExtractSemanticVersion(imageInspect.Config.Labels, imageInspect.Config.Env, inspect.Config.Image)
+		resolvedImage := inspect.Config.Image
+		if candidate, resolveErr := resolveCheckImageName(inspect.Config.Image, imageInspect); resolveErr == nil {
+			resolvedImage = candidate
+		}
+
+		localVersion := ExtractSemanticVersion(imageInspect.Config.Labels, imageInspect.Config.Env, resolvedImage)
 		if localVersion == "" && inspect.Config != nil {
-			localVersion = ExtractSemanticVersion(inspect.Config.Labels, inspect.Config.Env, inspect.Config.Image)
+			localVersion = ExtractSemanticVersion(inspect.Config.Labels, inspect.Config.Env, resolvedImage)
 		}
 		composeProject := ""
 		if inspect.Config.Labels != nil {
@@ -694,7 +716,7 @@ func ScanLocalHostForUpdates(ctx context.Context, onResult func(UpdateCheckResul
 		items = append(items, checkItem{
 			containerName:  name,
 			composeProject: composeProject,
-			imageName:      inspect.Config.Image,
+			imageName:      resolvedImage,
 			localVersion:   localVersion,
 			imageInspect:   imageInspect,
 		})
@@ -820,8 +842,13 @@ func ScanSingleContainer(ctx context.Context, targetName string) (*UpdateCheckRe
 		composeProject = inspect.Config.Labels["com.docker.compose.project"]
 	}
 
-	localVersion := ExtractSemanticVersion(imageInspect.Config.Labels, imageInspect.Config.Env, inspect.Config.Image)
-	locDigest, remDigest, remVersion, hasUpdate, cMethod, checkErr := checkImageUpdate(ctx, cli, inspect.Config.Image, imageInspect)
+	resolvedImage, resolveErr := resolveCheckImageName(inspect.Config.Image, imageInspect)
+	if resolveErr != nil {
+		return nil, resolveErr
+	}
+
+	localVersion := ExtractSemanticVersion(imageInspect.Config.Labels, imageInspect.Config.Env, resolvedImage)
+	locDigest, remDigest, remVersion, hasUpdate, cMethod, checkErr := checkImageUpdate(ctx, cli, resolvedImage, imageInspect)
 	if checkErr != nil {
 		return nil, checkErr
 	}
@@ -832,7 +859,7 @@ func ScanSingleContainer(ctx context.Context, targetName string) (*UpdateCheckRe
 
 	return &UpdateCheckResult{
 		ContainerName:  targetName,
-		Image:          inspect.Config.Image,
+		Image:          resolvedImage,
 		LocalDigest:    locDigest,
 		RemoteDigest:   remDigest,
 		LocalVersion:   localVersion,

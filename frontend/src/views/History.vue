@@ -40,12 +40,14 @@
           <div class="flex items-start space-x-3.5 min-w-0 flex-1">
             <div 
               class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border transition-colors select-none"
-              :class="h.Status === 'success' 
-                ? 'bg-emerald-50/50 border-emerald-100/80 text-emerald-600' 
-                : 'bg-rose-50/50 border-rose-100/80 text-rose-600'"
+              :class="getStatusIconClass(h.Status)"
             >
               <svg v-if="h.Status === 'success'" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="20 6 9 17 4 12" />
+              </svg>
+              <svg v-else-if="h.Status === 'rollback'" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="9 14 4 9 9 4" />
+                <path d="M20 20v-7a4 4 0 0 0-4-4H4" />
               </svg>
               <svg v-else class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                 <line x1="18" y1="6" x2="6" y2="18" />
@@ -58,11 +60,9 @@
                 <span class="text-[16px] font-bold text-slate-800 tracking-tight truncate select-all">{{ h.ContainerName }}</span>
                 <span 
                   class="px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 select-none"
-                  :class="h.Status === 'success' 
-                    ? 'bg-emerald-50 text-emerald-700 border-emerald-100' 
-                    : 'bg-rose-50 text-rose-700 border-rose-100'"
+                  :class="getStatusBadgeClass(h.Status)"
                 >
-                  {{ h.Status === 'success' ? '升级成功' : '执行失败' }}
+                  {{ getStatusLabel(h.Status) }}
                 </span>
               </div>
               <div class="flex items-center space-x-1.5 text-body-muted text-[12px] font-mono break-all pr-2">
@@ -205,6 +205,24 @@ const executeClearAllHistory = async () => {
   } catch {
     message.error('清空全量升级历史记录失败')
   }
+}
+
+const getStatusIconClass = (status: string) => {
+  if (status === 'success') return 'bg-emerald-50/50 border-emerald-100/80 text-emerald-600'
+  if (status === 'rollback') return 'bg-amber-50/40 border-amber-100/50 text-amber-600'
+  return 'bg-rose-50/50 border-rose-100/80 text-rose-600'
+}
+
+const getStatusBadgeClass = (status: string) => {
+  if (status === 'success') return 'bg-emerald-50 text-emerald-700 border-emerald-100'
+  if (status === 'rollback') return 'bg-amber-50 text-amber-700 border-amber-100'
+  return 'bg-rose-50 text-rose-700 border-rose-100'
+}
+
+const getStatusLabel = (status: string) => {
+  if (status === 'success') return '升级成功'
+  if (status === 'rollback') return '已自动回滚'
+  return '执行失败'
 }
 
 const formatCheckTime = (isoStr: string) => {

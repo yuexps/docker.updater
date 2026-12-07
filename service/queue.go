@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -355,28 +356,20 @@ func (q *QueueManager) worker() {
 
 		err := dockerclient.ApplyUpdate(ctx, task.ContainerName, task.TargetImage, opts, streamChan)
 
-		updatedImage := task.TargetImage
+		historyImage := resolveContainerImage(ctx, task.ContainerName, task.TargetImage)
+		updatedImage := historyImage
 		if err == nil {
 			db.DB.Delete(&db.AvailableUpdate{ContainerName: task.ContainerName})
-
-			history := db.UpdateHistory{
-				ContainerName: task.ContainerName,
-				UpdatedAt:     time.Now().UTC().Format(time.RFC3339),
-				Status:        "success",
-			}
-			cli, cliErr := dockerclient.NewLocalClient()
-			if cliErr == nil {
-				if inspect, inspectErr := cli.ContainerInspect(ctx, task.ContainerName); inspectErr == nil {
-					history.Image = inspect.Config.Image
-				}
-				_ = cli.Close()
-			}
-			if history.Image == "" {
-				history.Image = task.TargetImage
-			}
-			updatedImage = history.Image
-			db.DB.Create(&history)
 		}
+
+		history := db.UpdateHistory{
+			ContainerName: task.ContainerName,
+			Image:         historyImage,
+			UpdatedAt:     time.Now().UTC().Format(time.RFC3339),
+			Status:        determineHistoryStatus(err),
+		}
+		db.DB.Create(&history)
+
 		close(streamChan)
 		wg.Wait()
 		cancel()
@@ -400,6 +393,11 @@ func (q *QueueManager) worker() {
 		q.active = nil
 		q.mu.Unlock()
 
+		logFilePath := utils.GetLogFilePath(task.ContainerName)
+		_ = os.MkdirAll(filepath.Dir(logFilePath), 0755)
+		_ = os.WriteFile(logFilePath, []byte(strings.Join(task.GetLogs(), "\n")), 0644)
+		utils.LogInfo("任务队列: 容器 %s 升级流日志已持久化保存 (%d 行)", task.ContainerName, len(task.Logs))
+
 		if GlobalObserver != nil {
 			GlobalObserver.OnStatusChange()
 		}
@@ -418,12 +416,30 @@ func (q *QueueManager) worker() {
 				notifyDispatcher(taskName, NotifyActionUpdate, statusName, logContent)
 			}(task.ContainerName, task.GetStatus(), task.GetLogs())
 		}
-
-		logFilePath := utils.GetLogFilePath(task.ContainerName)
-		_ = os.MkdirAll(filepath.Dir(logFilePath), 0755)
-		_ = os.WriteFile(logFilePath, []byte(strings.Join(task.GetLogs(), "\n")), 0644)
-		utils.LogInfo("任务队列: 容器 %s 升级流日志已持久化保存 (%d 行)", task.ContainerName, len(task.Logs))
 	}
+}
+
+// determineHistoryStatus 根据升级错误判定写入更新历史的状态值
+func determineHistoryStatus(err error) string {
+	if err == nil {
+		return "success"
+	}
+	if errors.Is(err, dockerclient.ErrUpdateRolledBack) {
+		return "rollback"
+	}
+	return "failed"
+}
+
+// resolveContainerImage 读取容器当前镜像引用，读取失败时使用回退值
+func resolveContainerImage(ctx context.Context, containerName, fallback string) string {
+	cli, err := dockerclient.NewLocalClient()
+	if err == nil {
+		defer cli.Close()
+		if inspect, inspectErr := cli.ContainerInspect(ctx, containerName); inspectErr == nil && inspect.Config != nil && inspect.Config.Image != "" {
+			return inspect.Config.Image
+		}
+	}
+	return fallback
 }
 
 func (t *Task) GetLogs() []string {
@@ -534,7 +550,8 @@ func buildBatchNotification(batch *UpdateBatch) (string, string, string, string)
 			recent := joinRecentLogs(r.Logs, 6)
 			if recent != "" {
 				for _, line := range strings.Split(recent, "\n") {
-					sb.WriteString("\n  " + line)
+					sb.WriteString("\n  ")
+					sb.WriteString(line)
 				}
 			}
 		case "cancelled":
