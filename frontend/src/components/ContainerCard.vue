@@ -62,6 +62,16 @@
                 </g>
               </svg>
               <span class="truncate">{{ container.image }}</span>
+              <span v-if="container.source_url"
+                class="ml-1 shrink-0 inline-flex items-center justify-center w-3.5 h-3.5 rounded-sm text-slate-400 hover:text-blue-500 hover:bg-blue-50 transition-colors"
+                :title="'打开镜像原始发布页: ' + container.source_url" @click.stop="openExternal(container.source_url)">
+                <svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                  <path d="M15 3h6v6" />
+                  <path d="M10 14L21 3" />
+                </svg>
+              </span>
             </div>
 
             <!-- Compose 项目徽章 -->
@@ -108,10 +118,10 @@
           <div class="flex items-center justify-between text-[11px]">
             <div
               class="bg-white border border-slate-200 px-2.5 py-1 rounded-md text-slate-600 font-mono truncate max-w-30 xs:max-w-[140px] sm:max-w-40 flex items-center cursor-pointer hover:border-slate-300 hover:bg-slate-50/80 active:scale-98 transition-all"
-              :title="`[${container.check_method || getFallbackCheckMethod(container)}] ${container.local_digest || '无'}`"
+              :title="`[${container.check_method || getFallbackCheckMethod(container)}] 版本: ${container.local_version || (container.local_build_date ? '构建于 ' + container.local_build_date : '未知')} · Digest: ${container.local_digest || '无'}\n点击复制 Digest`"
               @click="copyText(container.local_digest || '', '本地 Digest 摘要')">
               <span class="text-[10px] text-slate-400 font-sans font-semibold mr-1.5 shrink-0">本地</span>
-              <span class="font-bold">{{ shortDigest(container.local_digest) || '未知' }}</span>
+              <span class="font-bold">{{ localVersionText }}</span>
             </div>
 
             <!-- 有更新 -->
@@ -123,10 +133,10 @@
 
               <div
                 class="bg-blue-500 text-white px-2.5 py-1 rounded-md font-mono truncate max-w-30 xs:max-w-[140px] sm:max-w-40 flex items-center cursor-pointer hover:bg-blue-600 active:scale-98 transition-all"
-                :title="`[${container.check_method || getFallbackCheckMethod(container)}] ${container.remote_digest || '无'}`"
+                :title="`[${container.check_method || getFallbackCheckMethod(container)}] 版本: ${container.remote_version || '未知'} · Digest: ${container.remote_digest || '无'}\n点击复制 Digest`"
                 @click="copyText(container.remote_digest || '', '最新 Digest 摘要')">
                 <span class="text-[10px] text-blue-200 font-sans font-semibold mr-1.5 shrink-0">最新</span>
-                <span class="font-bold">{{ shortDigest(container.remote_digest) || '未知' }}</span>
+                <span class="font-bold">{{ container.remote_version || shortDigest(container.remote_digest) || '未知' }}</span>
               </div>
             </template>
 
@@ -448,6 +458,13 @@ const shortDigest = (digest: string) => {
   return clean.slice(0, 12)
 }
 
+// 本地版本展示：优先版本号（含 digest 反查结果），否则退回 digest；构建日期只放 tooltip
+const localVersionText = computed(() => {
+  const c: any = props.container
+  if (c.local_version) return c.local_version
+  return shortDigest(c.local_digest) || '未知'
+})
+
 // 格式化检测时间至本地时区
 const formatCheckedAt = (timeStr: string) => {
   if (!timeStr) return ''
@@ -469,6 +486,12 @@ const formatCheckedAt = (timeStr: string) => {
 // 复制指定文本到剪贴板
 const copyText = (text: string, label: string = '镜像名称') => {
   copyToClipboard(text, label, message)
+}
+
+// 新窗口打开镜像原始发布页
+const openExternal = (url?: string) => {
+  if (!url) return
+  window.open(url, '_blank', 'noopener,noreferrer')
 }
 
 onMounted(() => {

@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"strings"
 	"crypto/tls"
 	"fmt"
 	"strconv"
@@ -16,7 +17,7 @@ const DefaultSMTPSubject = "【{status}】{container_name} {action_type} (Docker
 const DefaultSMTPSubjectCheck = "【发现新版本】{container_name} 可升级 (Docker Updater)"
 
 // DefaultSMTPBody 默认的邮件正文模板
-const DefaultSMTPBody = "容器名称：{container_name}\n操作类型：{action_type}\n执行状态：{status}\n执行时间：{time}\n\n执行详情与日志：\n----------------------------------------\n{logs}\n----------------------------------------"
+const DefaultSMTPBody = "容器名称：{container_name}\n操作类型：{action_type}\n执行状态：{status}\n执行时间：{time}\n\n最近 20 行运行日志：\n----------------------------------------\n{logs}\n----------------------------------------"
 
 // DefaultSMTPBodyCheck 默认的更新提醒邮件正文模板
 const DefaultSMTPBodyCheck = "检测对象：{container_name}\n通知类型：{action_type}\n状态：{status}\n检测时间：{time}\n\n可升级镜像明细：\n----------------------------------------\n{logs}\n----------------------------------------"
@@ -61,7 +62,14 @@ func SendEmailRaw(host, portStr, username, password, to string, ssl bool, subjec
 
 	m := mail.NewMessage()
 	m.SetHeader("From", username)
-	m.SetHeader("To", to)
+	// 支持多个收件人：逗号 / 分号 / 空格分隔
+	toList := strings.FieldsFunc(to, func(r rune) bool {
+		return r == ',' || r == ';' || r == ' ' || r == '\n' || r == '\t'
+	})
+	if len(toList) == 0 {
+		toList = []string{to}
+	}
+	m.SetHeader("To", toList...)
 	m.SetHeader("Subject", subject)
 	m.SetBody("text/plain", body)
 

@@ -122,6 +122,7 @@ func GetContainerStatusData(ctx context.Context) (map[string]interface{}, error)
 	close(resultCh)
 
 	// 3. 构建结果列表
+	sourceLinkMode := db.GetSetting("source_link_mode", dockerclient.SourceModeRelease)
 	for res := range resultCh {
 		if res.err != nil {
 			continue
@@ -158,6 +159,10 @@ func GetContainerStatusData(ctx context.Context) (map[string]interface{}, error)
 		checkMethod := ""
 
 		if hasInfo {
+			// 检测结果里落库的版本号（含 digest 反查结果）优先，不受「是否有更新」影响
+			if info.LocalVersion != "" {
+				localVersion = info.LocalVersion
+			}
 			if info.HasUpdate && !res.imageMissing {
 				localDigest = info.LocalDigest
 				if localDigest == "" && inspect.Image != "" {
@@ -184,7 +189,9 @@ func GetContainerStatusData(ctx context.Context) (map[string]interface{}, error)
 				localDigest = inspect.Image
 				checkMethod = "ConfigDigest"
 			}
-			localVersion = dockerclient.ExtractSemanticVersion(inspect.Config.Labels, inspect.Config.Env, imageName)
+			if localVersion == "" {
+				localVersion = dockerclient.ExtractSemanticVersion(inspect.Config.Labels, inspect.Config.Env, imageName)
+			}
 		}
 
 		if checkedAt == "" {
@@ -202,9 +209,11 @@ func GetContainerStatusData(ctx context.Context) (map[string]interface{}, error)
 			"local_digest":    localDigest,
 			"remote_digest":   remoteDigest,
 			"local_version":   localVersion,
+			"local_build_date": dockerclient.ExtractImageBuildDate(imageInspect),
 			"remote_version":  remoteVersion,
 			"image_missing":   res.imageMissing,
 			"check_method":    checkMethod,
+			"source_url":      dockerclient.ExtractSourceURL(mergeImageLabels(inspect, imageInspect), imageName, sourceLinkMode),
 		})
 	}
 
@@ -572,3 +581,19 @@ func BatchComposeLifecycle(ctx context.Context, projectName string, action strin
 	return nil
 }
 
+// mergeImageLabels 合并容器与镜像的 labels，镜像自带的 OCI label 优先，
+// 用于解析镜像原始发布页等元数据。
+func mergeImageLabels(inspect types.ContainerJSON, imageInspect types.ImageInspect) map[string]string {
+	merged := make(map[string]string)
+	if inspect.Config != nil {
+		for k, v := range inspect.Config.Labels {
+			merged[k] = v
+		}
+	}
+	if imageInspect.Config != nil {
+		for k, v := range imageInspect.Config.Labels {
+			merged[k] = v
+		}
+	}
+	return merged
+}

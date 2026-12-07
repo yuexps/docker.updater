@@ -104,6 +104,7 @@ func InitRoutes(r *gin.Engine) {
 		api.GET("/update/:name", apiUpdate)
 		api.GET("/settings", apiSettingsGet)
 		api.POST("/settings", apiSettingsPost)
+		api.POST("/settings/mirrors/probe", apiMirrorProbe)
 		api.POST("/defer/:name", apiDefer)
 		api.POST("/undefer/:name", apiUndefer)
 		api.GET("/container/:name/logs", apiContainerLogs)
@@ -286,6 +287,23 @@ func apiUpdate(c *gin.Context) {
 	serveTaskLogSSE(c, service.TaskUpdate, targetImage)
 }
 
+// apiMirrorProbe 探测镜像加速源可用性：并发对每个源发一次清单 HEAD，只回结果不落库
+func apiMirrorProbe(c *gin.Context) {
+	var body struct {
+		Kind string   `json:"kind"`
+		URLs []string `json:"urls"`
+	}
+	if err := c.ShouldBindJSON(&body); err != nil || len(body.URLs) == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "缺少待探测的镜像源地址"})
+		return
+	}
+	if body.Kind == "" {
+		body.Kind = "dockerhub"
+	}
+	results := dockerclient.ProbeMirrors(c.Request.Context(), body.URLs, body.Kind)
+	c.JSON(http.StatusOK, gin.H{"results": results})
+}
+
 // apiSettingsGet 获取全局配置
 func apiSettingsGet(c *gin.Context) {
 	autoUpdateEnabled := db.GetSetting("auto_update_enabled", "false") == "true"
@@ -375,6 +393,12 @@ func apiSettingsGet(c *gin.Context) {
 		"webhook_template_check_wechat":   webhookTemplateCheckWechat,
 		"webhook_template_check_dingtalk": webhookTemplateCheckDingtalk,
 		"webhook_template_check_feishu":   webhookTemplateCheckFeishu,
+		"wecom_corpid":                 db.GetSetting("wecom_corpid", ""),
+		"wecom_corpsecret":             db.GetSetting("wecom_corpsecret", ""),
+		"wecom_agentid":                db.GetSetting("wecom_agentid", ""),
+		"notify_targets":               service.LoadNotifyTargets(),
+		"source_link_mode":             db.GetSetting("source_link_mode", dockerclient.SourceModeRelease),
+		"tag_lookup_enabled":           db.GetSetting("tag_lookup_enabled", "true") == "true",
 	})
 }
 

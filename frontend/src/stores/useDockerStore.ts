@@ -13,8 +13,10 @@ export interface ContainerItem {
   local_digest: string
   remote_digest: string
   local_version?: string
+  local_build_date?: string
   remote_version?: string
   check_method?: 'RepoDigest' | 'ConfigDigest' | string
+  source_url?: string
 }
 
 export interface ComposeContainerItem {

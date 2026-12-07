@@ -221,30 +221,40 @@ const route = useRoute()
 const dockerStore = useDockerStore()
 
 // 深色模式状态与系统监听
+// 三态：auto（跟随系统）/ light / dark，存在 localStorage，设置页可改
+const themeMode = ref(localStorage.getItem('wb_theme_mode') || 'auto')
 const isDark = ref(false)
 let mediaQuery = null
 
-const handleThemeChange = (e) => {
-  isDark.value = e.matches
-  if (isDark.value) {
-    document.documentElement.classList.add('dark')
-  } else {
-    document.documentElement.classList.remove('dark')
-  }
+const applyTheme = () => {
+  const dark = themeMode.value === 'dark' || (themeMode.value === 'auto' && mediaQuery && mediaQuery.matches)
+  isDark.value = dark
+  document.documentElement.classList.toggle('dark', dark)
+}
+
+const handleThemeChange = () => {
+  if (themeMode.value === 'auto') applyTheme()
+}
+
+const handleThemeModeEvent = () => {
+  themeMode.value = localStorage.getItem('wb_theme_mode') || 'auto'
+  applyTheme()
 }
 
 onMounted(() => {
   dockerStore.initWebSocket()
   mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
-  handleThemeChange(mediaQuery)
+  applyTheme()
   // 现代浏览器支持 addEventListener，部分旧版本支持 addListener，此处使用标准方法
   mediaQuery.addEventListener('change', handleThemeChange)
+  window.addEventListener('wb-theme-mode-change', handleThemeModeEvent)
 })
 
 onUnmounted(() => {
   if (mediaQuery) {
     mediaQuery.removeEventListener('change', handleThemeChange)
   }
+  window.removeEventListener('wb-theme-mode-change', handleThemeModeEvent)
 })
 
 // 映射 Apple 设计规范的系统级别主题覆盖 (浅色模式)
@@ -283,7 +293,8 @@ const darkThemeOverrides = {
     primaryColorPressed: '#0052a3',
     primaryColorSuppl: '#0066cc',
     borderRadius: '18px',            // 统一的大圆角
-    textColorBase: '#f5f5f7'         // 浅灰色字体色
+    textColorBase: '#f5f5f7',        // 浅灰色字体色
+    popoverColor: '#1c1c1e'
   },
   Button: {
     borderRadiusMedium: '9999px',
@@ -300,6 +311,47 @@ const darkThemeOverrides = {
   },
   Modal: {
     borderRadius: '18px'
+  },
+  // 下拉框：默认深色主题的弹层是浅灰底 + 灰字，和页面主色太接近，这里显式压深
+  Popover: {
+    color: '#1c1c1e',
+    textColor: '#e5e5ea',
+    borderRadius: '12px'
+  },
+  Select: {
+    peers: {
+      InternalSelection: {
+        textColor: '#f5f5f7',
+        color: '#1c1c1e',
+        colorActive: '#121214',
+        border: '1px solid #3a3a3c',
+        borderHover: '1px solid #0a84ff',
+        borderActive: '1px solid #0a84ff',
+        borderFocus: '1px solid #0a84ff',
+        boxShadowActive: '0 0 0 2px rgba(10, 132, 255, 0.25)',
+        boxShadowFocus: '0 0 0 2px rgba(10, 132, 255, 0.25)',
+        arrowColor: '#8e8e93',
+        placeholderColor: '#6e6e73'
+      },
+      InternalSelectMenu: {
+        color: '#1c1c1e',
+        optionTextColor: '#e5e5ea',
+        optionTextColorActive: '#ffffff',
+        optionTextColorPressed: '#ffffff',
+        optionColorPending: 'rgba(255, 255, 255, 0.08)',
+        optionColorActive: 'rgba(10, 132, 255, 0.22)',
+        optionColorActivePending: 'rgba(10, 132, 255, 0.16)',
+        optionCheckColor: '#0a84ff',
+        border: '1px solid #3a3a3c'
+      }
+    }
+  },
+  Dropdown: {
+    color: '#1c1c1e',
+    optionTextColor: '#e5e5ea',
+    optionTextColorHover: '#ffffff',
+    optionColorHover: 'rgba(255, 255, 255, 0.08)',
+    border: '1px solid #3a3a3c'
   }
 }
 </script>

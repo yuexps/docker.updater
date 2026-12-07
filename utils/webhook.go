@@ -104,6 +104,103 @@ const DefaultWebhookTemplateCheckFeishu = `{
   }
 }`
 
+// ---- 通用文本模板骨架（供 Bark / Gotify / ntfy / Telegram 等「标题+正文」类推送使用）----
+const (
+	hookTitleRun      = "【{status}】{container_name} {action_type}"
+	hookTitleCheck    = "【发现新版本】{container_name} 可升级"
+	hookBodyRun       = "容器名称: {container_name}\n任务类型: {action_type}\n执行状态: {status}\n执行时间: {time}\n\n执行详情与日志:\n{logs}"
+	hookBodyCheck     = "镜像名称: {container_name}\n通知类型: {action_type}\n当前状态: {status}\n检测时间: {time}\n\n可升级镜像明细:\n{logs}"
+)
+
+func hookTitle(isCheck bool) string {
+	if isCheck {
+		return hookTitleCheck
+	}
+	return hookTitleRun
+}
+
+func hookBody(isCheck bool) string {
+	if isCheck {
+		return hookBodyCheck
+	}
+	return hookBodyRun
+}
+
+// marshalPayload 用 encoding/json 生成模板，换行/引号自动转义，省得手写
+func marshalPayload(v map[string]interface{}) string {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return "{}"
+	}
+	return string(b)
+}
+
+// simpleChannelTemplate 「标题 + 正文」双字段类渠道
+func simpleChannelTemplate(isCheck bool, titleKey, bodyKey string, extra map[string]interface{}) string {
+	m := map[string]interface{}{
+		titleKey: hookTitle(isCheck),
+		bodyKey:  hookBody(isCheck),
+	}
+	for k, v := range extra {
+		m[k] = v
+	}
+	return marshalPayload(m)
+}
+
+// singleFieldTemplate 只有正文字段、标题拼在正文前的渠道（Discord / Slack / 企业微信应用等）
+func singleFieldTemplate(isCheck bool, bodyKey string, extra map[string]interface{}, withTitle bool) string {
+	body := hookBody(isCheck)
+	if withTitle {
+		body = hookTitle(isCheck) + "\n\n" + body
+	}
+	m := map[string]interface{}{bodyKey: body}
+	for k, v := range extra {
+		m[k] = v
+	}
+	return marshalPayload(m)
+}
+
+// 各平台默认 Payload 模板（占位符：{container_name} {action_type} {status} {time} {logs}）
+func ChannelTemplate(channel string, isCheck bool) string {
+	switch channel {
+	case "bark":
+		// 地址填 https://api.day.app/<你的Key>
+		return simpleChannelTemplate(isCheck, "title", "body", nil)
+	case "gotify":
+		// 地址填 https://你的gotify/message?token=<AppToken>
+		return simpleChannelTemplate(isCheck, "title", "message", map[string]interface{}{"priority": 5})
+	case "ntfy":
+		// 地址填 https://ntfy.sh ；topic 改成你自己的
+		return simpleChannelTemplate(isCheck, "title", "message", map[string]interface{}{"topic": "docker-updater", "priority": 4})
+	case "pushplus":
+		// 地址填 http://www.pushplus.plus/send ；token 换成自己的
+		return simpleChannelTemplate(isCheck, "title", "content", map[string]interface{}{"token": "你的PushPlusToken", "template": "txt"})
+	case "serverchan":
+		// 地址填 https://sctapi.ftqq.com/<SendKey>.send
+		return simpleChannelTemplate(isCheck, "title", "desp", nil)
+	case "wxpusher":
+		// 地址填 https://wxpusher.zjiecode.com/api/send/message
+		return simpleChannelTemplate(isCheck, "summary", "content", map[string]interface{}{"appToken": "AT_你的AppToken", "contentType": 1})
+	case "pushdeer":
+		// 地址填 https://api2.pushdeer.com/message/push ；pushkey 换成自己的
+		return simpleChannelTemplate(isCheck, "text", "desp", map[string]interface{}{"pushkey": "你的PushKey"})
+	case "telegram":
+		// 地址填 https://api.telegram.org/bot<你的BotToken>/sendMessage
+		return singleFieldTemplate(isCheck, "text", map[string]interface{}{"chat_id": "你的ChatID", "parse_mode": "HTML"}, true)
+	case "discord":
+		return singleFieldTemplate(isCheck, "content", nil, true)
+	case "slack":
+		return singleFieldTemplate(isCheck, "text", nil, true)
+	case "wecomapp":
+		// 企业微信「应用」：URL 不填，走 corpid/corpsecret/agentid 三件套。
+		// 消息体是纯文本（不是 JSON），所以这里直接给文本模板。
+		return hookTitle(isCheck) + "\n\n" + hookBody(isCheck)
+	case "custom":
+		return DefaultWebhookTemplateCustom
+	}
+	return DefaultWebhookTemplateCustom
+}
+
 // GetDefaultWebhookTemplate 根据平台类型获取内置的默认 Webhook 模板
 func GetDefaultWebhookTemplate(webhookType string, isCheck bool) string {
 	if isCheck {
@@ -115,7 +212,7 @@ func GetDefaultWebhookTemplate(webhookType string, isCheck bool) string {
 		case "feishu":
 			return DefaultWebhookTemplateCheckFeishu
 		default:
-			return DefaultWebhookTemplateCheckCustom
+			return ChannelTemplate(webhookType, true)
 		}
 	} else {
 		switch webhookType {
@@ -126,7 +223,7 @@ func GetDefaultWebhookTemplate(webhookType string, isCheck bool) string {
 		case "feishu":
 			return DefaultWebhookTemplateFeishu
 		default:
-			return DefaultWebhookTemplateCustom
+			return ChannelTemplate(webhookType, false)
 		}
 	}
 }
