@@ -63,15 +63,6 @@
                 <span>镜像</span>
               </router-link>
 
-              <router-link to="/history"
-                class="flex items-center px-3 py-2.5 rounded-xl text-[13px] transition-all duration-200 active-scale"
-                :class="[route.path === '/history' ? 'bg-primary text-white font-semibold shadow-xs' : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900']">
-                <svg class="w-4.5 h-4.5 mr-3 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-9-9c2.53 0 4.87 1.045 6.57 2.73M21 2.25v4.5m0 0h-4.5" />
-                </svg>
-                <span>历史</span>
-              </router-link>
-
               <router-link to="/tasks"
                 class="flex items-center px-3 py-2.5 rounded-xl text-[13px] transition-all duration-200 active-scale"
                 :class="[route.path === '/tasks' ? 'bg-primary text-white font-semibold shadow-xs' : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900']">
@@ -160,15 +151,6 @@
                 </g>
               </svg>
               <span class="text-[10px] tracking-tight">镜像</span>
-            </router-link>
-
-            <router-link to="/history"
-              class="flex flex-col items-center justify-center flex-1 min-w-0 transition-all active-scale"
-              :class="[route.path === '/history' ? 'text-primary font-semibold' : 'text-slate-500']">
-              <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-9-9c2.53 0 4.87 1.045 6.57 2.73M21 2.25v4.5m0 0h-4.5" />
-              </svg>
-              <span class="text-[10px] tracking-tight">历史</span>
             </router-link>
 
             <router-link to="/tasks"

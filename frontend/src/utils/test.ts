@@ -212,14 +212,20 @@ class SimulationDatabase {
       }
     ]
 
+    // 12 条历史样本，覆盖三种状态，便于验证 10 条折叠与「查看全部」
     this.history = [
-      {
-        ID: 101,
-        ContainerName: 'nginx-app',
-        Image: 'nginx:alpine',
-        Status: 'success',
-        UpdatedAt: '2026-08-28T15:30:00Z'
-      }
+      { ID: 112, ContainerName: 'nginx-app', Image: 'nginx:alpine', Status: 'success', UpdatedAt: '2026-08-28T15:30:00Z' },
+      { ID: 111, ContainerName: 'web-api', Image: 'node:20-alpine', Status: 'success', UpdatedAt: '2026-08-28T13:20:00Z' },
+      { ID: 110, ContainerName: 'postgres-db', Image: 'postgres:15-alpine', Status: 'rollback', UpdatedAt: '2026-08-27T22:05:00Z' },
+      { ID: 109, ContainerName: 'redis-cache', Image: 'redis:7-alpine', Status: 'success', UpdatedAt: '2026-08-27T18:40:00Z' },
+      { ID: 108, ContainerName: 'nginx-app', Image: 'nginx:1.27-alpine', Status: 'failed', UpdatedAt: '2026-08-26T09:15:00Z' },
+      { ID: 107, ContainerName: 'web-api', Image: 'node:20-alpine', Status: 'success', UpdatedAt: '2026-08-25T20:30:00Z' },
+      { ID: 106, ContainerName: 'postgres-db', Image: 'postgres:15-alpine', Status: 'success', UpdatedAt: '2026-08-24T11:00:00Z' },
+      { ID: 105, ContainerName: 'mq-worker', Image: 'rabbitmq:3-management', Status: 'rollback', UpdatedAt: '2026-08-23T16:45:00Z' },
+      { ID: 104, ContainerName: 'redis-cache', Image: 'redis:7-alpine', Status: 'success', UpdatedAt: '2026-08-22T08:25:00Z' },
+      { ID: 103, ContainerName: 'nginx-app', Image: 'nginx:alpine', Status: 'success', UpdatedAt: '2026-08-21T19:50:00Z' },
+      { ID: 102, ContainerName: 'web-api', Image: 'node:20-alpine', Status: 'failed', UpdatedAt: '2026-08-20T07:35:00Z' },
+      { ID: 101, ContainerName: 'postgres-db', Image: 'postgres:15-alpine', Status: 'success', UpdatedAt: '2026-08-19T21:10:00Z' }
     ]
 
     this.updateLogs.set('nginx-app', [
@@ -284,7 +290,8 @@ class SimulationDatabase {
       }
     } else {
       this.activeTask = task
-      this.runMockTaskProcessing(name)
+      // 延迟启动，模拟后端排队与前端订阅建立的时序
+      setTimeout(() => this.runMockTaskProcessing(name), 100)
     }
     notifyWSStatusChange()
   }
@@ -297,6 +304,7 @@ class SimulationDatabase {
       logs.push(msg)
       if (activeMockWS) {
         activeMockWS.sendLogLine(name, msg)
+        activeMockWS.sendSysLog(`${formatSysLogTime()} ${msg}`)
       }
     }
 
@@ -420,6 +428,13 @@ class SimulationDatabase {
 
 const db = new SimulationDatabase()
 let activeMockWS: any = null
+
+// 系统日志时间戳，与后端 info.log 行首格式一致
+function formatSysLogTime(): string {
+  const now = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
+}
 
 function notifyWSStatusChange() {
   if (activeMockWS) {
@@ -563,6 +578,24 @@ const mockAdapter = async function (config: any) {
   if (cleanPath.endsWith('/images/prune')) {
     db.images = db.images.filter((img) => !img.tags.includes('<none>:<none>'))
     return { data: { space_reclaimed: 154000000, deleted_count: 1 }, status: 200, statusText: 'OK', headers: {}, config }
+  }
+
+  if (cleanPath.endsWith('/settings/mirrors/probe')) {
+    // 仿真连通性探测：统一返回可用，保证 dev 下可正常添加镜像源
+    let probeUrls: string[] = []
+    try {
+      const body = typeof config.data === 'string' ? JSON.parse(config.data) : config.data
+      probeUrls = body?.urls || []
+    } catch {
+      probeUrls = []
+    }
+    return {
+      data: { results: probeUrls.map((url) => ({ url, ok: true, latency_ms: 120, error: '' })) },
+      status: 200,
+      statusText: 'OK',
+      headers: {},
+      config
+    }
   }
 
   if (cleanPath.endsWith('/settings')) {
@@ -776,26 +809,39 @@ class MockWebSocket {
         new MessageEvent('message', {
           data: JSON.stringify({
             type: 'status',
-            containers: db.containers,
-            last_check: db.lastCheckTime,
-            history: db.history,
-            active: db.activeTask,
-            queued: db.queuedTasks
+            payload: {
+              containers: db.containers,
+              last_check: db.lastCheckTime,
+              history: db.history,
+              active: db.activeTask,
+              queued: db.queuedTasks
+            }
           })
         })
       )
     }
   }
 
-  sendLogLine(containerName: string, messageText: string) {
+  // 报文结构与后端 BroadcastLog 一致
+  sendLogLine(containerName: string, messageText: string, taskType = 'update') {
     if (this.readyState === 1 && this.onmessage) {
       this.onmessage(
         new MessageEvent('message', {
           data: JSON.stringify({
             type: 'log',
-            container: containerName,
-            message: messageText
+            payload: { container: containerName, task: taskType, message: messageText }
           })
+        })
+      )
+    }
+  }
+
+  // 报文结构与后端 BroadcastSysLog 一致
+  sendSysLog(line: string) {
+    if (this.readyState === 1 && this.onmessage) {
+      this.onmessage(
+        new MessageEvent('message', {
+          data: JSON.stringify({ type: 'syslog', payload: { line } })
         })
       )
     }
@@ -825,3 +871,8 @@ window.WebSocket = MockWebSocket
 }
 
 console.log('[Mock System] 成功加载 DEV 全量网络与 WebSocket 仿真引擎')
+
+// 仿真模块热更新后强制整页刷新，避免新旧 MockWebSocket 实例脱节导致推送中断
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => window.location.reload())
+}

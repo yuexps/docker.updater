@@ -59,7 +59,7 @@ jobs:
             FNPACK_ARGS=("--key" "/tmp/developer.key" "--cert" "/tmp/developer.crt")
           fi
           mkdir -p fnpack/app/bin
-          GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o fnpack/app/bin/docker-updater
+          GOOS=linux GOARCH=amd64 GOAMD64=v1 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o fnpack/app/bin/docker-updater
           cd fnpack
           chmod +x ${{ env.FNPACK_BIN }}
           ./${{ env.FNPACK_BIN }} build "${FNPACK_ARGS[@]}"
@@ -82,7 +82,7 @@ jobs:
           fi
           mkdir -p fnpack_arm/app/bin
           cp -r fnpack/* fnpack_arm/
-          GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o fnpack_arm/app/bin/docker-updater
+          GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o fnpack_arm/app/bin/docker-updater
           sed -i 's/platform[[:space:]]*=[[:space:]]*x86/platform              = arm/g' fnpack_arm/manifest
           cd fnpack_arm
           chmod +x ${{ env.FNPACK_BIN }}

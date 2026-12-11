@@ -4,7 +4,7 @@
     <div class="shrink-0 px-3 md:px-5 lg:px-6 pt-3 md:pt-4 lg:pt-5 pb-3 md:pb-4 select-none bg-canvas-parchment">
       <div class="flex items-center justify-between">
         <div>
-          <h1 class="text-[28px] font-semibold tracking-tight text-slate-800 apple-headline">任务队列</h1>
+          <h1 class="text-[28px] font-semibold tracking-tight text-slate-800 apple-headline">任务</h1>
         </div>
       </div>
     </div>
@@ -148,6 +148,9 @@
           排队队列中目前没有等待的任务
         </div>
       </div>
+
+      <!-- 升级历史 Section -->
+      <history-panel />
     </div>
 
     <!-- 公共 Mac 日志终端弹窗 -->
@@ -169,6 +172,7 @@ import { cancelTaskApi, getUpdateLogApi } from '../api/task'
 import { message } from '../utils/discrete'
 import wsService from '../utils/websocket'
 import TerminalModal from '../components/TerminalModal.vue'
+import HistoryPanel from '../components/HistoryPanel.vue'
 
 const store = useDockerStore()
 

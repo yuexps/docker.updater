@@ -17,6 +17,10 @@ go mod tidy
 mkdir -p fnpack/app/bin
 export GOOS=linux
 export GOARCH=amd64
+# 兼容无 AVX 的老 CPU（J4105/N5095 等），锁定 x86-64 baseline
+export GOAMD64=v1
+# 纯 Go 静态链接，不依赖宿主 glibc
+export CGO_ENABLED=0
 go build -trimpath -ldflags="-s -w" -o fnpack/app/bin/docker-updater
 
 # 3. 调用 fnpack 构建 fpk 安装包

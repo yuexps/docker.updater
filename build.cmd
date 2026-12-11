@@ -20,6 +20,8 @@ if not exist fnpack\app\bin (
 )
 set GOOS=linux
 set GOARCH=amd64
+set GOAMD64=v1
+set CGO_ENABLED=0
 go build -trimpath -ldflags="-s -w" -o fnpack\app\bin\docker-updater
 if %ERRORLEVEL% neq 0 (
     echo [ERROR] 后端编译失败！

@@ -23,9 +23,6 @@
           class="apple-card rounded-lg p-5 sm:p-6 flex flex-col gap-4 hover:border-primary/30 hover:shadow-[0_12px_28px_rgba(0,0,0,0.02)] transition-all duration-300 bg-white">
           <div class="flex flex-col gap-1.5">
             <div class="text-[16px] font-bold text-slate-800 tracking-tight leading-snug">外观</div>
-            <div class="text-[13px] text-body-muted leading-relaxed">
-              默认跟随系统深色模式；飞牛桌面自身的明暗设置不会传给本应用，需要单独选。
-            </div>
           </div>
           <n-radio-group v-model:value="themeMode" name="themeMode" size="medium" @update:value="applyThemeMode">
             <n-radio-button value="auto">跟随系统</n-radio-button>
@@ -73,32 +70,36 @@
               />
             </div>
           </div>
+        </div>
 
-            <div
-              class="border-t border-hairline pt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div class="min-w-0 flex-1">
-                <div class="text-[14px] font-bold text-slate-700 leading-snug">镜像发布页链接</div>
-                <div class="text-[12px] text-body-muted mt-1 leading-relaxed">点击容器卡片镜像名右侧外链图标时打开的目标页面，按镜像自带的标签推导。</div>
-              </div>
-              <div class="shrink-0 mt-1 sm:mt-0">
-                <n-select v-model:value="settings.source_link_mode" :options="sourceLinkOptions"
-                  style="width: 172px" @update:value="autoSaveSettings" />
-              </div>
-            </div>
+        <!-- Card 2.5: Image Metadata Parsing -->
+        <div
+          class="apple-card rounded-lg p-5 sm:p-6 hover:border-primary/30 hover:shadow-[0_12px_28px_rgba(0,0,0,0.02)] transition-all duration-300 bg-white flex flex-col gap-4">
+          <div class="flex flex-col gap-1.5">
+            <div class="text-[16px] font-bold text-slate-800 tracking-tight leading-snug">镜像信息解析</div>
+            <div class="text-[13px] text-body-muted mt-1.5 leading-relaxed">版本号与外链的取数方式。</div>
+          </div>
 
-            <div
-              class="border-t border-hairline pt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div class="min-w-0 flex-1">
-                <div class="text-[14px] font-bold text-slate-700 leading-snug">按 digest 反查版本号</div>
-                <div class="text-[12px] text-body-muted mt-1 leading-relaxed">
-                  镜像自身没写版本标签时，去源端找指向同一个 digest 的版本 tag（如 easytier:latest → v1.2.2）。
-                  需要镜像源支持 tags 列表，首次扫描会慢 1~2 秒，结果按 digest 缓存。
-                </div>
-              </div>
-              <div class="shrink-0 mt-1 sm:mt-0">
-                <n-switch v-model:value="settings.tag_lookup_enabled" @update:value="autoSaveSettings" />
-              </div>
+          <div class="border-t border-hairline pt-4 flex items-start justify-between gap-4">
+            <div class="min-w-0 flex-1">
+              <div class="text-[14px] font-bold text-slate-700 leading-snug">镜像发布页链接</div>
+              <div class="text-[12px] text-body-muted mt-1 leading-relaxed">容器卡片外链图标的跳转页面。</div>
             </div>
+            <div class="shrink-0 pt-0.5 w-33 sm:w-43">
+              <n-select v-model:value="settings.source_link_mode" :options="sourceLinkOptions" class="w-full"
+                @update:value="autoSaveSettings" />
+            </div>
+          </div>
+
+          <div class="border-t border-hairline pt-4 flex items-start justify-between gap-4">
+            <div class="min-w-0 flex-1">
+              <div class="text-[14px] font-bold text-slate-700 leading-snug">按 digest 反查版本号</div>
+              <div class="text-[12px] text-body-muted mt-1 leading-relaxed">无版本标签时按 digest 反查标签，需镜像源支持 tags 列表。</div>
+            </div>
+            <div class="shrink-0 pt-0.5">
+              <n-switch v-model:value="settings.tag_lookup_enabled" @update:value="autoSaveSettings" />
+            </div>
+          </div>
         </div>
 
         <!-- Card 3.7: Notification Settings -->
@@ -128,12 +129,18 @@
             <div v-if="settings.notify_type === 'webhook'" class="flex items-start justify-between gap-3">
               <div class="min-w-0">
                 <div class="text-[14px] font-bold text-slate-700">推送渠道</div>
-                <div class="text-[12px] text-body-muted mt-1 leading-relaxed">可同时开启多条，例如 Telegram 与企业微信应用一起推。</div>
+                <div class="text-[12px] text-body-muted mt-1 leading-relaxed">可同时启用多条渠道。</div>
               </div>
-              <n-button size="tiny" round secondary
-                class="active-scale shrink-0 bg-surface-pearl border border-divider-soft text-slate-700 font-medium"
-                @click="addNotifyTarget">
-                添加渠道
+              <n-button secondary circle size="small"
+                class="active-scale shrink-0 bg-surface-pearl border border-divider-soft text-slate-700 font-semibold"
+                title="添加推送渠道" @click="addNotifyTarget">
+                <template #icon>
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="12" y1="5" x2="12" y2="19"></line>
+                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                  </svg>
+                </template>
               </n-button>
             </div>
 
@@ -143,17 +150,20 @@
                 <div class="flex items-center gap-2.5">
                   <n-select v-model:value="t.platform" :options="webhookPlatformOptions" size="small" class="flex-1 min-w-0"
                     @update:value="() => onNotifyTargetPlatformChange(t)" />
-                  <div class="flex items-center gap-1.5 shrink-0 select-none">
-                    <span class="text-[11px] text-body-muted">启用</span>
-                    <n-switch v-model:value="t.enabled" size="small" @update:value="autoSaveSettings" />
-                  </div>
+                  <n-switch v-model:value="t.enabled" size="small" title="启用该渠道" class="shrink-0"
+                    @update:value="autoSaveSettings" />
+                  <n-button size="tiny" round secondary
+                    class="shrink-0 active-scale text-[11px] font-medium"
+                    :loading="testingTargetIndex === i" @click="testNotifyTarget(t, i)">
+                    测试
+                  </n-button>
                   <n-button size="tiny" type="error" ghost round class="shrink-0 active-scale" @click="removeNotifyTarget(i)">
                     删除
                   </n-button>
                 </div>
 
                 <div v-if="t.platform === 'email'" class="text-[12px] text-body-muted">
-                  使用下方 SMTP 邮件配置发送，这里不用再填。
+                  使用下方 SMTP 配置。
                 </div>
 
                 <div v-else-if="t.platform === 'wecomapp'" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -170,34 +180,35 @@
                     @update:value="autoSaveSettings" />
                 </div>
 
-                <details class="text-[12px]">
-                  <summary class="cursor-pointer text-slate-500 select-none">自定义推送内容（留空用内置模板）</summary>
-                  <div class="mt-2 flex flex-col gap-2">
-                    <n-input v-model:value="t.template" type="textarea" :autosize="{ minRows: 2, maxRows: 6 }" size="small"
-                      placeholder="升级完成通知模板，占位符 {container_name} {action_type} {status} {time} {logs}"
-                      @blur="autoSaveSettings" />
-                    <n-input v-model:value="t.template_check" type="textarea" :autosize="{ minRows: 2, maxRows: 6 }" size="small"
-                      placeholder="发现新版本通知模板，占位符同上" @blur="autoSaveSettings" />
-                  </div>
-                </details>
-
-                <div class="flex items-center justify-end">
-                  <n-button size="tiny" round secondary
-                    class="active-scale bg-surface-pearl border border-divider-soft text-slate-700 font-medium"
-                    :loading="testingTargetIndex === i" @click="testNotifyTarget(t, i)">
-                    发送测试
-                  </n-button>
-                </div>
+                <n-collapse :bordered="false" class="mt-1">
+                  <n-collapse-item name="tpl" size="small">
+                    <template #header>
+                      <span class="text-[12px] text-slate-500 select-none">自定义模板（留空用内置）</span>
+                    </template>
+                    <div class="flex flex-col gap-3">
+                      <div>
+                        <label class="text-[12px] font-semibold tracking-wider text-slate-500 block mb-1.5">升级完成通知模板</label>
+                        <n-input v-model:value="t.template" type="textarea" :autosize="{ minRows: 2, maxRows: 6 }" size="small"
+                          placeholder="留空则使用内置模板" @blur="autoSaveSettings" />
+                      </div>
+                      <div>
+                        <label class="text-[12px] font-semibold tracking-wider text-slate-500 block mb-1.5">发现新版本通知模板</label>
+                        <n-input v-model:value="t.template_check" type="textarea" :autosize="{ minRows: 2, maxRows: 6 }"
+                          size="small" placeholder="留空则使用内置模板" @blur="autoSaveSettings" />
+                      </div>
+                    </div>
+                  </n-collapse-item>
+                </n-collapse>
               </div>
 
               <div v-if="!settings.notify_targets || settings.notify_targets.length === 0"
                 class="text-center py-6 text-body-muted text-[12px] bg-slate-50/20 rounded-xl border border-dashed border-hairline select-none">
-                还没有渠道，点右上角「添加渠道」
+                暂无渠道，点上方加号添加
               </div>
             </div>
 
-            <!-- SMTP 配置：列表里有邮件渠道时才显示 -->
-            <div v-if="settings.notify_type === 'email'" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <!-- SMTP 配置：邮件通知类型或渠道列表含邮件渠道时显示 -->
+            <div v-if="settings.notify_type === 'email' || hasEmailTarget" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div class="sm:col-span-2">
                 <label class="text-[12px] font-semibold tracking-wider text-slate-500 block mb-1.5">邮件服务商</label>
                 <n-select v-model:value="smtpProvider" :options="providerOptions" @update:value="onProviderChange" />
@@ -227,22 +238,57 @@
                 <n-input v-model:value="settings.smtp_to" placeholder="接收邮箱，多个用逗号分隔" class="rounded-lg"
                   @blur="autoSaveSettings" />
               </div>
+              <div v-if="settings.auto_update_enabled">
+                <label class="text-[12px] font-semibold tracking-wider text-slate-500 block mb-1.5">自定义邮件主题模板</label>
+                <n-input v-model:value="settings.smtp_subject_template"
+                  placeholder="例如: [Docker Updater] 容器 {container_name} {action_type} {status}" class="rounded-lg"
+                  @blur="autoSaveSettings" />
+              </div>
+              <div v-if="settings.auto_update_enabled" class="sm:col-span-2">
+                <label class="text-[12px] font-semibold tracking-wider text-slate-500 block mb-1.5">自定义邮件正文模板</label>
+                <n-input v-model:value="settings.smtp_body_template" type="textarea"
+                  :autosize="{ minRows: 4, maxRows: 10 }" placeholder="请输入邮件正文模板内容..." class="rounded-lg"
+                  @blur="autoSaveSettings" />
+              </div>
+              <div v-if="!settings.auto_update_enabled">
+                <label class="text-[12px] font-semibold tracking-wider text-slate-500 block mb-1.5">更新提醒邮件主题模板</label>
+                <n-input v-model:value="settings.smtp_subject_template_check"
+                  placeholder="例如: [Docker Updater] 发现新版本: {container_name}" class="rounded-lg"
+                  @blur="autoSaveSettings" />
+              </div>
+              <div v-if="!settings.auto_update_enabled" class="sm:col-span-2">
+                <label class="text-[12px] font-semibold tracking-wider text-slate-500 block mb-1.5">更新提醒邮件正文模板</label>
+                <n-input v-model:value="settings.smtp_body_template_check" type="textarea"
+                  :autosize="{ minRows: 4, maxRows: 10 }" placeholder="请输入邮件正文模板内容..." class="rounded-lg"
+                  @blur="autoSaveSettings" />
+              </div>
+              <div class="sm:col-span-2 text-[11px] text-body-muted leading-relaxed">
+                占位符：<code class="text-primary font-mono font-bold bg-slate-50 border border-hairline px-1 rounded">{container_name}</code> 容器名、
+                <code class="text-primary font-mono font-bold bg-slate-50 border border-hairline px-1 rounded">{action_type}</code> 动作、
+                <code class="text-primary font-mono font-bold bg-slate-50 border border-hairline px-1 rounded">{status}</code> 结果、
+                <code class="text-primary font-mono font-bold bg-slate-50 border border-hairline px-1 rounded">{time}</code> 时间、
+                <code class="text-primary font-mono font-bold bg-slate-50 border border-hairline px-1 rounded">{logs}</code> 日志
+              </div>
               <div class="sm:col-span-2 flex items-center justify-between gap-6">
                 <div class="flex items-center gap-2">
                   <span class="text-[13px] text-slate-600 font-medium">启用 SSL 加密</span>
                   <n-switch v-model:value="settings.smtp_ssl" :disabled="smtpProvider !== 'custom'"
                     @update:value="autoSaveSettings" />
                 </div>
+                <n-button secondary round size="small"
+                  class="active-scale shrink-0 bg-surface-pearl border border-divider-soft text-slate-700 font-semibold"
+                  :loading="testingEmail" @click="sendTestNotification">
+                  测试
+                </n-button>
               </div>
             </div>
 
             <div v-if="settings.notify_type === 'webhook'" class="text-[11px] text-body-muted leading-relaxed">
-              支持占位变量：
-              <code class="text-primary font-mono font-bold bg-slate-50 border border-hairline px-1 rounded">{container_name}</code>（容器名）、
-              <code class="text-primary font-mono font-bold bg-slate-50 border border-hairline px-1 rounded">{action_type}</code>（容器升级/回滚恢复/可用版本更新提醒）、
-              <code class="text-primary font-mono font-bold bg-slate-50 border border-hairline px-1 rounded">{status}</code>（执行成功/执行失败/发现新版本）、
-              <code class="text-primary font-mono font-bold bg-slate-50 border border-hairline px-1 rounded">{time}</code>（执行时间）、
-              <code class="text-primary font-mono font-bold bg-slate-50 border border-hairline px-1 rounded">{logs}</code>（日志/更新明细）。
+              占位符：<code class="text-primary font-mono font-bold bg-slate-50 border border-hairline px-1 rounded">{container_name}</code> 容器名、
+              <code class="text-primary font-mono font-bold bg-slate-50 border border-hairline px-1 rounded">{action_type}</code> 动作、
+              <code class="text-primary font-mono font-bold bg-slate-50 border border-hairline px-1 rounded">{status}</code> 结果、
+              <code class="text-primary font-mono font-bold bg-slate-50 border border-hairline px-1 rounded">{time}</code> 时间、
+              <code class="text-primary font-mono font-bold bg-slate-50 border border-hairline px-1 rounded">{logs}</code> 日志
             </div>
           </div>
         </div>
@@ -308,26 +354,18 @@
           <div class="flex flex-col gap-1.5">
             <div class="flex items-center justify-between gap-4">
               <div class="text-[16px] font-bold text-slate-800 tracking-tight leading-snug">镜像加速源</div>
-              <div class="flex items-center gap-2 shrink-0">
-                <n-button size="tiny" round secondary
-                  class="active-scale bg-surface-pearl border border-divider-soft text-slate-700 font-medium text-[12px]"
-                  :loading="addingAllMirrors" title="把内置的常用镜像源一次性全部加入"
-                  @click="addAllRecommendedMirrors">
-                  一键添加常用源
-                </n-button>
-                <n-button secondary circle size="small"
-                  class="active-scale bg-surface-pearl border border-divider-soft text-slate-700 font-semibold shrink-0"
-                  title="添加镜像加速源"
-                  @click="openMirrorModal">
-                  <template #icon>
-                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
-                      stroke-linecap="round" stroke-linejoin="round">
-                      <line x1="12" y1="5" x2="12" y2="19"></line>
-                      <line x1="5" y1="12" x2="19" y2="12"></line>
-                    </svg>
-                  </template>
-                </n-button>
-              </div>
+              <n-button secondary circle size="small"
+                class="active-scale bg-surface-pearl border border-divider-soft text-slate-700 font-semibold shrink-0"
+                title="添加镜像加速源"
+                @click="openMirrorModal">
+                <template #icon>
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="12" y1="5" x2="12" y2="19"></line>
+                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                  </svg>
+                </template>
+              </n-button>
             </div>
             <div class="text-[13px] text-body-muted leading-relaxed">配置当前应用的 DockerHub 及 GHCR 镜像加速源。</div>
           </div>
@@ -419,9 +457,10 @@
           </div>
 
           <!-- 添加前先在本机实测连通性 -->
-          <div class="flex items-center justify-between gap-3 rounded-xl border border-hairline px-3 py-2.5 bg-slate-50/40">
+          <div class="flex items-center justify-between gap-3">
             <div class="min-w-0">
               <div class="text-[13px] font-medium text-slate-700">添加前先测试连通性</div>
+              <div class="text-[12px] text-body-muted mt-0.5 leading-relaxed">本机实测能拉到镜像清单才允许添加。</div>
             </div>
             <n-switch v-model:value="testMirrorBeforeAdd" class="shrink-0" />
           </div>
@@ -462,7 +501,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, computed, h, watch } from 'vue'
-import { NButton, NSwitch, NSelect, NInput, NInputNumber, NModal, useDialog, NRadioGroup, NRadioButton, NTag } from 'naive-ui'
+import { NButton, NSwitch, NSelect, NInput, NInputNumber, NModal, useDialog, NRadioGroup, NRadioButton, NTag, NCollapse, NCollapseItem } from 'naive-ui'
 import { useDockerStore } from '../stores/useDockerStore'
 import {
   getSettingsApi,
@@ -473,8 +512,7 @@ import {
   deleteRegistryApi,
   type SettingsData,
   type RegistryItem,
-  probeMirrorsApi,
-  type MirrorProbeResult
+  probeMirrorsApi
 } from '../api/settings'
 import { message } from '../utils/discrete'
 
@@ -640,6 +678,15 @@ const testNotifyTarget = async (t: any, index: number) => {
       wecom_corpsecret: t.wecom_secret,
       wecom_agentid: t.wecom_agentid
     }
+    // 自定义模板随测试一起发送，保证测试内容与正式推送一致
+    if (t.platform !== 'email') {
+      const templateField =
+        t.platform === 'feishu' ? 'webhook_template_feishu'
+          : t.platform === 'wechat' ? 'webhook_template_wechat'
+            : t.platform === 'dingtalk' ? 'webhook_template_dingtalk'
+              : 'webhook_template_custom'
+      payload[templateField] = t.template || ''
+    }
     // 邮件渠道沿用当前表单里的 SMTP 配置
     if (t.platform === 'email') {
       Object.assign(payload, {
@@ -660,32 +707,6 @@ const testNotifyTarget = async (t: any, index: number) => {
     testingTargetIndex.value = -1
   }
 }
-
-const webhookTemplateTitle = computed(() => {
-  switch (settings.value.webhook_type) {
-    case 'feishu':
-      return '飞书群机器人通知模板'
-    case 'wechat':
-      return '企业微信群机器人通知模板'
-    case 'dingtalk':
-      return '钉钉群机器人通知模板'
-    default:
-      return '自定义推送服务模板'
-  }
-})
-
-const webhookTemplateCheckTitle = computed(() => {
-  switch (settings.value.webhook_type) {
-    case 'feishu':
-      return '飞书群机器人更新提醒模板'
-    case 'wechat':
-      return '企业微信群机器人更新提醒模板'
-    case 'dingtalk':
-      return '钉钉群机器人更新提醒模板'
-    default:
-      return '自定义推送服务更新提醒模板'
-  }
-})
 
 // 容器多选下拉选项（优先根据系统实时容器构建，并兼容已保存的白名单项）
 const containerOptions = computed(() => {
@@ -725,14 +746,13 @@ const registryForm = ref({
 const newTempMirror = ref<string>('')
 const newTempMirrorType = ref<'dockerhub' | 'ghcr'>('dockerhub')
 const mirrorModalVisible = ref<boolean>(false)
-const addingAllMirrors = ref<boolean>(false)
 const addingMirror = ref<boolean>(false)
 const mirrorTestError = ref<string>('')
 // 添加前先测连通性：默认开，记住上次选择
 const testMirrorBeforeAdd = ref<boolean>(localStorage.getItem('wb_mirror_test_before_add') !== 'false')
 
 // 2026-10-31 用应用同款代码（go-containerregistry + docker UA）在飞牛 OS x86 实机实测：
-// 点「一键添加」时会再实时测一遍，这里只放基准清单。
+// 添加时会再实时测一遍，这里只放基准清单。
 // 原版自带 4 个 DockerHub 源里 atomhub(404)、fxxk.dedyn.io(超时) 已失效，hub.rat.dev 会 401（跳到 1ms.run 后 token 失效）。
 const recommendedDockerhubMirrors = [
   'https://docker.m.daocloud.io',
@@ -841,21 +861,14 @@ const detectProvider = () => {
 
 const sendTestNotification = async () => {
   await flushPendingSave()
-  if (settings.value.notify_type === 'email') {
-    if (!settings.value.smtp_host || !settings.value.smtp_username || !settings.value.smtp_password || !settings.value.smtp_to) {
-      message.warning('请先填写完整的邮件通知配置（SMTP 服务器、账号、授权码和收件人）')
-      return
-    }
-  } else if (settings.value.notify_type === 'webhook') {
-    if (!settings.value.webhook_url) {
-      message.warning('请先填写 Webhook URL')
-      return
-    }
+  if (!settings.value.smtp_host || !settings.value.smtp_username || !settings.value.smtp_password || !settings.value.smtp_to) {
+    message.warning('请先填写完整的邮件通知配置（SMTP 服务器、账号、授权码和收件人）')
+    return
   }
   testingEmail.value = true
   try {
-    const res = await testNotificationApi({
-      notify_type: settings.value.notify_type,
+    await testNotificationApi({
+      notify_type: 'email',
       smtp_host: settings.value.smtp_host,
       smtp_port: settings.value.smtp_port,
       smtp_username: settings.value.smtp_username,
@@ -863,25 +876,9 @@ const sendTestNotification = async () => {
       smtp_ssl: settings.value.smtp_ssl,
       smtp_to: settings.value.smtp_to,
       smtp_subject_template: settings.value.auto_update_enabled ? settings.value.smtp_subject_template : settings.value.smtp_subject_template_check,
-      smtp_body_template: settings.value.auto_update_enabled ? settings.value.smtp_body_template : settings.value.smtp_body_template_check,
-      webhook_url: settings.value.webhook_url,
-      webhook_method: settings.value.webhook_method,
-      webhook_type: settings.value.webhook_type,
-      webhook_template_custom: settings.value.auto_update_enabled ? settings.value.webhook_template_custom : settings.value.webhook_template_check_custom,
-      webhook_template_wechat: settings.value.auto_update_enabled ? settings.value.webhook_template_wechat : settings.value.webhook_template_check_wechat,
-      webhook_template_dingtalk: settings.value.auto_update_enabled ? settings.value.webhook_template_dingtalk : settings.value.webhook_template_check_dingtalk,
-      webhook_template_feishu: settings.value.auto_update_enabled ? settings.value.webhook_template_feishu : settings.value.webhook_template_check_feishu
+      smtp_body_template: settings.value.auto_update_enabled ? settings.value.smtp_body_template : settings.value.smtp_body_template_check
     })
-    const respBody = res?.response
-    if (settings.value.notify_type === 'email') {
-      message.success('测试邮件发送成功，请前往您的收件箱查收！')
-    } else {
-      let displayResp = respBody || ''
-      if (displayResp.length > 80) {
-        displayResp = displayResp.substring(0, 80) + '...'
-      }
-      message.success(`测试 Webhook 发送成功！平台响应: ${displayResp || '无'}`)
-    }
+    message.success('测试邮件发送成功，请前往您的收件箱查收！')
   } catch (err: any) {
     const errorMsg = err.response?.data?.error || err.message || '网络连接异常'
     const respBody = err.response?.data?.response
@@ -1054,70 +1051,6 @@ const addTempMirror = async () => {
   }
 }
 
-// 一键添加常用镜像源：两组源并行探测，只加实测能拉到清单的
-const addAllRecommendedMirrors = async () => {
-  if (!settings.value.dockerhub_mirrors) settings.value.dockerhub_mirrors = []
-  if (!settings.value.ghcr_mirrors) settings.value.ghcr_mirrors = []
-
-  addingAllMirrors.value = true
-  const skipped: string[] = []
-  let addedDockerhub = 0
-  let addedGHCR = 0
-
-  try {
-    const allGroups: Array<{ kind: 'dockerhub' | 'ghcr'; urls: string[] }> = [
-      { kind: 'dockerhub', urls: recommendedDockerhubMirrors },
-      { kind: 'ghcr', urls: recommendedGHCRMirrors }
-    ]
-    const groups = allGroups.filter(g => {
-      const target = g.kind === 'dockerhub' ? settings.value.dockerhub_mirrors! : settings.value.ghcr_mirrors!
-      return g.urls.some(u => !target.includes(u))
-    })
-
-    // 关键：两组同时发出，不要串行等待
-    const settled = await Promise.all(
-      groups.map(async g => {
-        const target = g.kind === 'dockerhub' ? settings.value.dockerhub_mirrors! : settings.value.ghcr_mirrors!
-        const pending = g.urls.filter(u => !target.includes(u))
-        try {
-          const resp = await probeMirrorsApi(g.kind, pending)
-          return { g, target, results: resp.results || [] as MirrorProbeResult[], failed: false }
-        } catch {
-          skipped.push(`${g.kind === 'dockerhub' ? 'DockerHub' : 'GHCR'} 探测接口调用失败`)
-          return { g, target, results: [] as MirrorProbeResult[], failed: true }
-        }
-      })
-    )
-
-    for (const { g, target, results, failed } of settled) {
-      if (failed) continue
-      for (const r of results) {
-        if (r.ok) {
-          if (!target.includes(r.url)) target.push(r.url)
-          if (g.kind === 'dockerhub') addedDockerhub++
-          else addedGHCR++
-        } else {
-          skipped.push(`${r.url.replace('https://', '')}（${r.error || '不可用'}）`)
-        }
-      }
-    }
-
-    const total = addedDockerhub + addedGHCR
-    if (total === 0) {
-      message.warning(skipped.length ? `没有可用的镜像源：${skipped.join('、')}` : '常用镜像源已全部在列表中，无需重复添加')
-      return
-    }
-
-    await autoSaveSettings()
-    if (skipped.length) {
-      message.warning(`已添加 ${total} 个可用源；跳过 ${skipped.length} 个：${skipped.join('、')}`)
-    } else {
-      message.success(`已添加 ${total} 个可用镜像源（DockerHub ${addedDockerhub} / GHCR ${addedGHCR}），全部实测通过`)
-    }
-  } finally {
-    addingAllMirrors.value = false
-  }
-}
 
 const removeMirror = async (type: 'dockerhub' | 'ghcr', index: number) => {
   const targetKey = type === 'dockerhub' ? 'dockerhub_mirrors' : 'ghcr_mirrors'

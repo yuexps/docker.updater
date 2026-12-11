@@ -3,7 +3,6 @@ import Dashboard from '../views/Dashboard.vue'
 import Containers from '../views/Containers.vue'
 import Compose from '../views/Compose.vue'
 import Images from '../views/Images.vue'
-import History from '../views/History.vue'
 import Settings from '../views/Settings.vue'
 import Tasks from '../views/Tasks.vue'
 import Logs from '../views/Logs.vue'
@@ -28,11 +27,6 @@ const routes: Array<RouteRecordRaw> = [
     path: '/images',
     name: 'Images',
     component: Images
-  },
-  {
-    path: '/history',
-    name: 'History',
-    component: History
   },
   {
     path: '/tasks',

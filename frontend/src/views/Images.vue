@@ -2,40 +2,39 @@
   <div class="view-fade-in flex flex-col h-full overflow-hidden">
     <!-- Page Header -->
     <div class="shrink-0 px-3 md:px-5 lg:px-6 pt-3 md:pt-4 lg:pt-5 pb-3 md:pb-4 select-none bg-canvas-parchment">
-      <div class="flex items-center justify-between">
-        <div class="flex items-baseline gap-3 shrink-0">
+      <div class="flex flex-wrap items-center justify-between gap-3 md:flex-nowrap md:justify-start md:gap-4">
+        <div class="flex items-baseline gap-3 min-w-0">
           <h1 class="text-[28px] font-semibold tracking-tight text-slate-800 apple-headline">镜像列表</h1>
           <span v-if="keyword.trim()" class="text-[12px] text-body-muted font-normal select-none">
             {{ filteredImages.length }} / {{ images.length }}
           </span>
         </div>
-        <div class="flex items-center gap-2.5 md:gap-3 shrink-0">
-          <!-- 搜索框 -->
-          <div class="relative min-w-0 w-40 sm:w-52 md:w-60">
-            <input v-model="keyword" type="text" placeholder="搜索镜像标签 / ID..."
-              class="w-full pl-9 pr-8 py-1 md:py-1.5 bg-white sm:bg-slate-50 border border-hairline rounded-full text-[13px] text-slate-700 placeholder-slate-400 focus:outline-none focus:border-primary focus:bg-white transition-all font-sans shadow-2xs sm:shadow-none" />
-            <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 select-none pointer-events-none">
-              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
-                stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="11" cy="11" r="8" />
-                <line x1="21" y1="21" x2="16.65" y2="16.65" />
-              </svg>
-            </span>
-            <button v-if="keyword" @click="keyword = ''"
-              class="absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 flex items-center justify-center rounded-full bg-slate-200/80 hover:bg-slate-300 text-slate-500 transition-colors cursor-pointer"
-              title="清空搜索">
-              <svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"
-                stroke-linecap="round" stroke-linejoin="round">
-                <line x1="18" y1="6" x2="6" y2="18" />
-                <line x1="6" y1="6" x2="18" y2="18" />
-              </svg>
-            </button>
-          </div>
 
-          <n-button type="primary" round size="small" class="active-scale font-semibold" :loading="pruning"
-            @click="pruneImages">
-            清理残留镜像
-          </n-button>
+        <n-button type="primary" round size="small"
+          class="order-2 shrink-0 active-scale font-semibold md:order-3" :loading="pruning" @click="pruneImages">
+          清理镜像
+        </n-button>
+
+        <!-- 搜索框：移动端独占一行，桌面回到标题与按钮之间靠右 -->
+        <div class="relative order-3 w-full min-w-0 md:order-2 md:ml-auto md:w-60">
+          <input v-model="keyword" type="text" placeholder="搜索镜像标签 / ID..."
+            class="w-full pl-9 pr-8 py-1 md:py-1.5 bg-white sm:bg-slate-50 border border-hairline rounded-full text-[13px] text-slate-700 placeholder-slate-400 focus:outline-none focus:border-primary focus:bg-white transition-all font-sans shadow-2xs sm:shadow-none" />
+          <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 select-none pointer-events-none">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+              stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+          </span>
+          <button v-if="keyword" @click="keyword = ''"
+            class="absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 flex items-center justify-center rounded-full bg-slate-200/80 hover:bg-slate-300 text-slate-500 transition-colors cursor-pointer"
+            title="清空搜索">
+            <svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"
+              stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
         </div>
       </div>
     </div>
